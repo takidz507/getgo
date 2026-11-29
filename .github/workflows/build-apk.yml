@@ -23,6 +23,15 @@ jobs:
       # command instead of ./gradlew. Job name, workflow name and
       # artifact name are unchanged from v1.
       - uses: gradle/actions/setup-gradle@v3
+      # beta4: unit tests run in CI because local Gradle on the
+      # dev VM cannot talk to its daemon (IPC failure). The tests
+      # gate the release: if they fail, no APKs are built.
+      # Robolectric downloads its android-all jar from Maven
+      # Central here (direct internet on the runner); the
+      # .robolectric-deps pre-seed in build.gradle is only the
+      # local-VM workaround.
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --stacktrace
       # v2.3.4 per-ABI: ONE codebase, five artifacts from one run.
       # First the universal APK (all four ABIs, no -PtargetAbi),
       # then one slim APK per ABI. All five share the same

@@ -1,17 +1,28 @@
 plugins {
-    id 'com.android.application'
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt.android)
 }
 
 android {
     namespace 'com.taki.getgo'
-    compileSdk 34
+    compileSdk 35
+    // Pinned: 35.0.0 is installed in this SDK; AGP's default
+    // (34.0.0) is not, and the sdkmanager cannot fetch it here.
+    buildToolsVersion '35.0.0'
 
     defaultConfig {
         applicationId 'com.taki.getgo'
         minSdk 26
-        targetSdk 34
-        versionCode 10
-        versionName '2.4.0'
+        targetSdk 35
+        // v1.0: Taqi's call — this is the FIRST public version
+        // (nobody else is in the project yet), so the beta
+        // numbering is dropped. versionName "1.0", versionCode 35
+        // (same code as the 6.2 beta, so it installs over 6.1).
+        versionCode 35
+        versionName '1.0'
         // v2.3.4 per-ABI builds: ONE codebase, five artifacts.
         // By default (no -PtargetAbi) all four ABIs shipped by
         // youtubedl-android are packaged = the universal APK.
@@ -30,28 +41,111 @@ android {
         }
     }
 
+    // Beta6.1: ONE persistent debug keystore for all betas
+    // (beta-debug.keystore, committed to the repo — it is a DEBUG
+    // key, not a release key). Before 6.1 every CI run generated a
+    // fresh debug key, so no beta installed over the previous one.
+    // From 6.1 on the fingerprint must stay identical across
+    // betas; a changed fingerprint is a defect, not a normal
+    // install step. Fingerprint SHA-256:
+    // 253f02d005384ad6214854740536219eabc06082a01402c98d71a6d9b2e84f02
+    // (beta6's ephemeral key was 53cf13c6bf68173191bd52257eff3e6a7
+    // 0e00ab03b1204fdf60e911d7c11348c — 6.1 will NOT install over
+    // beta6; uninstall beta6 first, one last time.)
     buildTypes {
+        debug {
+        }
         release {
             minifyEnabled false
         }
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    buildFeatures {
+        compose = true
+        // Beta6.1: the version test (Beta61Test) reads
+        // BuildConfig.VERSION_NAME / VERSION_CODE. AGP 8+ does not
+        // generate BuildConfig unless asked.
+        buildConfig = true
+    }
+    // Phase 8: unit tests read the real resources (stringResource
+    // in the Compose smoke test needs them).
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            // Robolectric's android-all jars are pre-seeded in
+            // .robolectric-deps/ on the dev VM (the test JVM runs
+            // as root, so its user.home is /root, not ~ — the
+            // default ~/.m2 cache is the wrong place; and the
+            // sandbox proxy is not configured for Robolectric's
+            // own fetcher, so a remote download fails). See
+            // BUILD.md. The property is set ONLY when the dir
+            // exists: in CI it does not, so Robolectric downloads
+            // android-all from Maven Central itself (direct
+            // internet on the runner). Setting it to a missing
+            // dir makes every Robolectric test fail at setup
+            // (LocalDependencyResolver throws).
+            all {
+                if (file("${rootDir}/.robolectric-deps").exists()) {
+                    systemProperty 'robolectric.dependency.dir',
+                        "${rootDir}/.robolectric-deps"
+                }
+            }
+        }
     }
 }
 
 dependencies {
-    // v2: the ONLY external dependencies, both fully open source
-    // and both GPL-3.0 (see README.md "Licenses in v2").
-    // - library: youtubedl-android wrapper around the yt-dlp
-    //   executable + bundled Python 3.8 (lazy extractors).
-    // - ffmpeg: FFmpeg for yt-dlp merging and --extract-audio.
-    // aria2c is deliberately NOT included: yt-dlp's own downloader
-    // is enough for v2, and every extra native binary is size
-    // and maintenance cost.
-    // Version 0.18.1 is the version shown in the upstream README
-    // at the time of writing; it is pinned, never a floating range.
+    // v2 engine, unchanged and fully open source (GPL-3.0):
+    // youtubedl-android wrapper around the yt-dlp executable +
+    // bundled Python 3.8, with FFmpeg for merging and audio
+    // extraction. aria2c deliberately NOT included.
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+
+    // v3 Kotlin stack (all versions pinned in libs.versions.toml).
+    implementation libs.androidx.core.ktx
+    implementation libs.kotlinx.coroutines.android
+    implementation libs.androidx.lifecycle.runtime.compose
+    implementation libs.androidx.lifecycle.runtime.ktx
+    implementation libs.androidx.lifecycle.viewmodel.compose
+    implementation libs.androidx.activity.compose
+
+    // Jetpack Compose + Material 3 (BOM manages the versions).
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.graphics
+    implementation libs.androidx.compose.ui.tooling.preview
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons.extended
+    implementation libs.androidx.compose.foundation.layout
+    // Beta5: AnimatedContent (real tab navigation, liquid-glass
+    // transitions). Same BOM family as the rest of Compose.
+    implementation libs.androidx.compose.animation
+    debugImplementation libs.androidx.compose.ui.tooling
+
+    // Hilt (DI) — annotation processor via KSP.
+    implementation libs.hilt.android
+    ksp libs.hilt.compiler
+
+    // Room (download history, playlists, cached metadata).
+    implementation libs.androidx.room.runtime
+    implementation libs.androidx.room.ktx
+    ksp libs.androidx.room.compiler
+
+    // Media3 / ExoPlayer (in-app player).
+    implementation libs.androidx.media3.exoplayer
+    implementation libs.androidx.media3.ui
+
+    // Phase 8: unit tests (JUnit) + the Compose smoke test
+    // (Robolectric, JVM — no emulator in this environment).
+    testImplementation libs.junit
+    testImplementation libs.robolectric
+    testImplementation libs.androidx.compose.ui.test.junit4
+    debugImplementation libs.androidx.compose.ui.test.manifest
 }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Beta6: GetGo blue rounded progress bar for the download
+  notification (sky #459ED8 -> blue #368ECD gradient fill, soft
+  translucent track so it reads on light and dark shades).
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="5dp" />
+            <solid android:color="#40000000" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip>
+            <shape android:shape="rectangle">
+                <corners android:radius="5dp" />
+                <gradient
+                    android:startColor="#459ED8"
+                    android:endColor="#368ECD"
+                    android:angle="0" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

@@ -7,7 +7,8 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
-import com.yausername.ffmpeg.FFmpeg;
+import com.taki.getgo.v3.data.engine.YtDlpEngine;
+import com.taki.getgo.v3.domain.model.DownloadOptions;
 import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLException;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
@@ -20,6 +21,7 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 
 import kotlin.Unit;
 import kotlin.jvm.functions.Function3;
@@ -48,8 +50,40 @@ public final class DownloadEngine {
         }
     }
 
-    private static final String EXTRACTOR_PROCESS_ID = "getgo-download";
-    private static boolean engineReady = false;
+    // Phase 3: per-job isolation. Two jobs running at once must
+    // never share an extractor process id or a temp dir — the
+    // "newest file" scan, the stale-file clear, pause and cancel
+    // all key off them. The key is a stable hash of the URL, so
+    // the SAME job always lands in the SAME dir (resume finds its
+    // partial) while different jobs never collide.
+    private String processId = "getgo-download";
+    private String tempDirName = "getgo-yt";
+
+    private static String jobKey(String link) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(
+                    link.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 6; i++) {
+                hex.append(String.format("%02x", hash[i]));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(Math.abs(link.hashCode()));
+        }
+    }
+
+    /** Point this engine instance at one job's process + temp dir. */
+    private void setJobIsolation(String link) {
+        String key = jobKey(link);
+        processId = "getgo-download-" + key;
+        tempDirName = "getgo-yt-" + key;
+    }
+
+    private File jobTempDir() {
+        return new File(ctx.getExternalFilesDir(null), tempDirName);
+    }
     private static boolean ytdlpUpdateAttempted = false;
 
     private final Context ctx;
@@ -62,6 +96,9 @@ public final class DownloadEngine {
     private String curLink = "";
     private boolean curAudio;
     private String curQuality = "Best";
+    // Phase 2: the format options of the running job, so pause
+    // saves them and resume restores them exactly.
+    private DownloadOptions curOptions = DownloadOptions.defaults();
 
     public DownloadEngine(Context ctx, Listener listener) {
         this.ctx = ctx.getApplicationContext();
@@ -70,12 +107,20 @@ public final class DownloadEngine {
 
     public void start(final String rawLink, final boolean audioOnly,
                       final String quality) {
+        start(rawLink, audioOnly, quality, DownloadOptions.defaults());
+    }
+
+    /** Phase 2: start with the user's format options. */
+    public void start(final String rawLink, final boolean audioOnly,
+                      final String quality, final DownloadOptions options) {
         cancelled = false;
         paused = false;
         lastPercent = 0;
         curLink = rawLink;
         curAudio = audioOnly;
         curQuality = quality != null ? quality : "Best";
+        curOptions = options != null ? options : DownloadOptions.defaults();
+        setJobIsolation(rawLink);
         final boolean direct = isDirectFileLink(rawLink);
         thread = new Thread(new Runnable() {
             @Override
@@ -83,7 +128,7 @@ public final class DownloadEngine {
                 if (direct) {
                     downloadDirect(rawLink, audioOnly, quality, false, 0, null);
                 } else {
-                    downloadViaExtractor(rawLink, audioOnly, quality, false);
+                    downloadViaExtractor(rawLink, audioOnly, quality, false, curOptions);
                 }
             }
         });
@@ -101,12 +146,25 @@ public final class DownloadEngine {
         final boolean direct = Prefs.isPausedDirect(ctx);
         final String tempName = Prefs.getPausedTempName(ctx);
         final long downloaded = Prefs.getPausedDownloaded(ctx);
+        // Phase 2: the paused job's own options — a paused FLAC
+        // download must resume as FLAC, not silently become MP3.
+        final DownloadOptions options = new DownloadOptions(
+                emptyToNull(Prefs.getPausedVideoFormatId(ctx)),
+                Prefs.getPausedAudioFormat(ctx),
+                Prefs.getPausedAudioBitrate(ctx),
+                Prefs.getPausedSubLangs(ctx),
+                Prefs.getPausedSubFormat(ctx),
+                Prefs.isPausedEmbedSubs(ctx),
+                Prefs.isPausedEmbedMeta(ctx),
+                Prefs.isPausedEmbedThumb(ctx));
         cancelled = false;
         paused = false;
         lastPercent = Prefs.getPausedPercent(ctx);
         curLink = link;
         curAudio = audioOnly;
         curQuality = quality;
+        curOptions = options;
+        setJobIsolation(link);
         thread = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -114,12 +172,72 @@ public final class DownloadEngine {
                     downloadDirect(link, audioOnly, quality, true,
                             downloaded, tempName);
                 } else {
-                    downloadViaExtractor(link, audioOnly, quality, true);
+                    downloadViaExtractor(link, audioOnly, quality, true, options);
                 }
             }
         });
         thread.start();
         return true;
+    }
+
+    /**
+     * Phase 3: resume a job from the v3 Room row, WITHOUT Prefs.
+     * The v3 service is the source of truth for pause state, and
+     * Prefs holds only ONE paused job — with 3-5 concurrent
+     * downloads that single slot is the wrong place. The partial
+     * file lives in this job's own temp dir (per-job isolation),
+     * so resume finds it: yt-dlp --continue for site links, an
+     * HTTP Range request from the temp file's real length for
+     * direct links. A direct link with no partial restarts
+     * honestly instead of failing on a missing temp name.
+     */
+    public void resumeJob(final String link, final boolean audioOnly,
+                          final String quality, final DownloadOptions options,
+                          final long downloadedBytes) {
+        cancelled = false;
+        paused = false;
+        lastPercent = 0;
+        curLink = link;
+        curAudio = audioOnly;
+        curQuality = quality != null ? quality : "Best";
+        curOptions = options != null ? options : DownloadOptions.defaults();
+        setJobIsolation(link);
+        final boolean direct = isDirectFileLink(link);
+        thread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (direct) {
+                    String tempName = findDirectTempName();
+                    if (tempName != null) {
+                        File tempFile = new File(jobTempDir(), tempName);
+                        long done = tempFile.exists() ? tempFile.length() : downloadedBytes;
+                        downloadDirect(link, audioOnly, quality, true, done, tempName);
+                    } else {
+                        downloadDirect(link, audioOnly, quality, false, 0, null);
+                    }
+                } else {
+                    downloadViaExtractor(link, audioOnly, quality, true, curOptions);
+                }
+            }
+        });
+        thread.start();
+    }
+
+    /** The single "direct_<name>" partial in this job's temp dir, if any. */
+    private String findDirectTempName() {
+        File dir = jobTempDir();
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        for (File file : files) {
+            if (file.isFile() && file.getName().startsWith("direct_")) {
+                return file.getName();
+            }
+        }
+        return null;
+    }
+
+    private static String emptyToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
     }
 
     public boolean isRunning() {
@@ -149,7 +267,7 @@ public final class DownloadEngine {
             }
         }
         try {
-            YoutubeDL.getInstance().destroyProcessById(EXTRACTOR_PROCESS_ID);
+            YoutubeDL.getInstance().destroyProcessById(processId);
         } catch (Exception ignored) {
         }
     }
@@ -168,7 +286,7 @@ public final class DownloadEngine {
                 }
             }
             try {
-                YoutubeDL.getInstance().destroyProcessById(EXTRACTOR_PROCESS_ID);
+                YoutubeDL.getInstance().destroyProcessById(processId);
             } catch (Exception ignored) {
             }
         } else {
@@ -180,9 +298,21 @@ public final class DownloadEngine {
         }
     }
 
+    /**
+     * Phase 3: cancel a PAUSED job whose engine is gone (no live
+     * thread). Only THIS job's partials are deleted — the per-job
+     * temp dir makes that possible; the old shared dir meant
+     * cancelling one paused job wiped every job's partials.
+     */
+    public void cancelPausedJob(String link) {
+        setJobIsolation(link);
+        cleanupPausedFiles();
+        Prefs.clearPausedJob(ctx);
+    }
+
     private void cleanupPausedFiles() {
         try {
-            File tempDir = new File(ctx.getExternalFilesDir(null), "getgo-yt");
+            File tempDir = jobTempDir();
             File[] files = tempDir.listFiles();
             if (files != null) {
                 for (int i = 0; i < files.length; i++) {
@@ -196,7 +326,7 @@ public final class DownloadEngine {
     /** Shared pause exit: save the job, report it, finish the thread. */
     private void pauseReached(boolean direct, String tempName, long downloaded) {
         Prefs.setPausedJob(ctx, curLink, curAudio, curQuality, direct,
-                lastPercent, tempName, downloaded);
+                lastPercent, tempName, downloaded, curOptions);
         listener.onStatus(ctx.getString(R.string.status_paused));
         listener.onPaused(lastPercent);
         listener.onFinished();
@@ -243,30 +373,19 @@ public final class DownloadEngine {
         return "bestvideo+bestaudio/best";
     }
 
-    private String audioQualityValue(String quality) {
-        if (quality != null && quality.startsWith("128")) {
-            return "128K";
-        }
-        if (quality != null && quality.startsWith("96")) {
-            return "96K";
-        }
-        // "Best audio": yt-dlp's 0 = best VBR quality.
-        return "0";
-    }
-
     private void downloadViaExtractor(final String rawLink,
             final boolean audioOnly, final String quality,
-            final boolean resume) {
+            final boolean resume, final DownloadOptions options) {
         try {
-            if (!engineReady) {
+            // Phase 2: the engine init is shared with the v3
+            // metadata fetcher (YtDlpEngine) — extracted once per
+            // process, whichever runs first.
+            if (!YtDlpEngine.INSTANCE.isReady()) {
                 listener.onStatus(ctx.getString(R.string.status_preparing_engine));
-                try {
-                    YoutubeDL.getInstance().init(ctx);
-                    FFmpeg.getInstance().init(ctx);
-                    engineReady = true;
-                } catch (Exception e) {
+                String initError = YtDlpEngine.ensureReadyError(ctx);
+                if (initError != null) {
                     listener.onStatus(ctx.getString(R.string.status_engine_failed)
-                            + " " + e.getMessage());
+                            + " " + initError);
                     listener.onFinished();
                     return;
                 }
@@ -328,7 +447,7 @@ public final class DownloadEngine {
                 return;
             }
 
-            File tempDir = new File(ctx.getExternalFilesDir(null), "getgo-yt");
+            File tempDir = jobTempDir();
             if (!tempDir.exists() && !tempDir.mkdirs() && !tempDir.exists()) {
                 listener.onStatus(ctx.getString(R.string.status_failed) + " temp dir");
                 listener.onFinished();
@@ -362,11 +481,38 @@ public final class DownloadEngine {
             if (audioOnly) {
                 request.addOption("-f", "bestaudio");
                 request.addOption("--extract-audio");
-                request.addOption("--audio-format", "mp3");
-                request.addOption("--audio-quality", audioQualityValue(quality));
+                // Phase 2: the user picks the container + bitrate.
+                request.addOption("--audio-format", options.getAudioFormat());
+                request.addOption("--audio-quality", options.getAudioBitrate());
             } else {
-                request.addOption("-f", formatSelector(quality));
+                String formatId = options.getVideoFormatId();
+                if (formatId != null && !formatId.isEmpty()) {
+                    // The exact stream picked in the format sheet,
+                    // merged with the best audio for that height.
+                    request.addOption("-f", formatId + "+bestaudio/best");
+                } else {
+                    request.addOption("-f", formatSelector(quality));
+                }
                 request.addOption("--merge-output-format", "mp4");
+            }
+            // Phase 2: subtitles, metadata, cover art.
+            // --write-subs downloads what the site actually offers
+            // for the requested languages; unavailable languages
+            // are skipped by yt-dlp, never faked.
+            if (options.getWantsSubtitles()) {
+                request.addOption("--write-subs");
+                request.addOption("--write-auto-subs");
+                request.addOption("--sub-langs", options.getSubtitleLangs());
+                request.addOption("--sub-format", options.getSubtitleFormat());
+                if (options.getEmbedSubtitles()) {
+                    request.addOption("--embed-subs");
+                }
+            }
+            if (options.getEmbedMetadata()) {
+                request.addOption("--embed-metadata");
+            }
+            if (options.getEmbedThumbnail()) {
+                request.addOption("--embed-thumbnail");
             }
 
             final Function3<Float, Long, String, Unit> callback =
@@ -386,7 +532,7 @@ public final class DownloadEngine {
                             return Unit.INSTANCE;
                         }
                     };
-            YoutubeDL.getInstance().execute(request, EXTRACTOR_PROCESS_ID, callback);
+            YoutubeDL.getInstance().execute(request, processId, callback);
 
             if (paused) {
                 pauseReached(false, null, 0);
@@ -414,6 +560,12 @@ public final class DownloadEngine {
                 return;
             }
             if (moveTempFileToLibrary(best, quality)) {
+                // Phase 2: subtitle sidecars share the video's base
+                // name (<title>.<lang>.srt) — save them next to it,
+                // or they would be wiped with the temp dir on the
+                // next run. Best-effort: a failed subtitle save
+                // never fails the download itself.
+                saveSubtitleSidecars(best);
                 // A completed download is not a paused job any more.
                 // Only cleared on a real save: if the move failed,
                 // the partial stays resumable.
@@ -515,6 +667,90 @@ public final class DownloadEngine {
     }
 
     /**
+     * Phase 2: subtitle sidecars (<title>.<lang>.srt) live in the
+     * same temp dir as the video. Move each one into Download/GetGo
+     * next to it. Best-effort per file: a failed subtitle save is
+     * reported but never fails the download.
+     */
+    private void saveSubtitleSidecars(File best) {
+        File dir = best.getParentFile();
+        if (dir == null) return;
+        String name = best.getName();
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File sidecar : files) {
+            String sideName = sidecar.getName();
+            if (sidecar.equals(best) || !sidecar.isFile()) continue;
+            if (!sideName.startsWith(base + ".")) continue;
+            String lower = sideName.toLowerCase(java.util.Locale.ROOT);
+            if (!lower.endsWith(".srt") && !lower.endsWith(".vtt")
+                    && !lower.endsWith(".ass")) {
+                continue;
+            }
+            try {
+                saveSidecarToLibrary(sidecar);
+            } catch (Exception e) {
+                listener.onStatus("Subtitle not saved: " + sideName);
+            }
+        }
+    }
+
+    /** Copy one sidecar file into Download/GetGo via MediaStore. */
+    private void saveSidecarToLibrary(File sidecar) throws Exception {
+        OutputStream out = null;
+        Uri savedUri = null;
+        try {
+            String fileName = sidecar.getName();
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/GetGo");
+                savedUri = ctx.getContentResolver().insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (savedUri == null) {
+                    throw new Exception("MediaStore insert returned null");
+                }
+                out = ctx.getContentResolver().openOutputStream(savedUri);
+            } else {
+                File dir = new File(
+                        ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "GetGo");
+                if (!dir.exists()) {
+                    dir.mkdirs();
+                }
+                File file = new File(dir, fileName);
+                savedUri = Uri.fromFile(file);
+                out = new FileOutputStream(file);
+            }
+            if (out == null) {
+                throw new Exception("Could not open output stream");
+            }
+            FileInputStream in = new FileInputStream(sidecar);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            in.close();
+            out.close();
+            out = null;
+            long size = sidecar.length();
+            sidecar.delete();
+            DownloadIndex.append(ctx, new DownloadIndex.Entry(
+                    fileName, size, savedUri.toString(), System.currentTimeMillis()));
+        } finally {
+            try {
+                if (out != null) {
+                    out.close();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
      * v2.4 direct downloads go through a temp file first (same
      * getgo-yt dir as site downloads), so pause/resume works
      * here too: pause keeps the temp file + a Prefs job, resume
@@ -537,7 +773,7 @@ public final class DownloadEngine {
         // bytes in the temp file).
         long downloaded = resume ? resumeDownloaded : 0;
         try {
-            File tempDir = new File(ctx.getExternalFilesDir(null), "getgo-yt");
+            File tempDir = jobTempDir();
             if (!tempDir.exists() && !tempDir.mkdirs() && !tempDir.exists()) {
                 listener.onStatus(ctx.getString(R.string.status_failed) + " temp dir");
                 listener.onFinished();

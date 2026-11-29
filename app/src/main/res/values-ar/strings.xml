@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Arabic overrides for the legacy strings the v3 foreground service
+  uses in its notifications (pause / resume / cancel / done /
+  failed). The rest of the legacy strings stay English-only: the
+  v2 interface is legacy, and v3 has its own strings_v3.xml.
+-->
+<resources>
+    <string name="cancel">إلغاء</string>
+    <string name="pause">إيقاف مؤقت</string>
+    <string name="resume">استئناف</string>
+    <string name="status_paused">تم إيقاف التنزيل مؤقتًا.</string>
+    <string name="status_paused_exists">يوجد تنزيل متوقف مؤقتًا — استأنفه أو ألغه أولًا.</string>
+    <string name="notif_channel_downloads">التنزيلات</string>
+    <string name="notif_downloading">جارٍ التحميل…</string>
+    <string name="status_failed">فشل التنزيل:</string>
+    <string name="status_done">تم الحفظ:</string>
+</resources>

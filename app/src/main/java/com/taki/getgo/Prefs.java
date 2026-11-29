@@ -29,6 +29,16 @@ public final class Prefs {
     private static final String KEY_PAUSED_PERCENT = "paused_percent";
     private static final String KEY_PAUSED_TEMP = "paused_temp";
     private static final String KEY_PAUSED_DOWNLOADED = "paused_downloaded";
+    // Phase 2: the paused job keeps its format options, so a
+    // paused FLAC / 1080p / subtitled download resumes as one.
+    private static final String KEY_PAUSED_AUDIO_FORMAT = "paused_audio_format";
+    private static final String KEY_PAUSED_AUDIO_BITRATE = "paused_audio_bitrate";
+    private static final String KEY_PAUSED_VIDEO_FORMAT = "paused_video_format";
+    private static final String KEY_PAUSED_SUB_LANGS = "paused_sub_langs";
+    private static final String KEY_PAUSED_SUB_FORMAT = "paused_sub_format";
+    private static final String KEY_PAUSED_EMBED_SUBS = "paused_embed_subs";
+    private static final String KEY_PAUSED_EMBED_META = "paused_embed_meta";
+    private static final String KEY_PAUSED_EMBED_THUMB = "paused_embed_thumb";
 
     private Prefs() {
     }
@@ -114,7 +124,11 @@ public final class Prefs {
     public static void setPausedJob(Context ctx, String link,
                                     boolean audioOnly, String quality,
                                     boolean direct, int percent,
-                                    String tempName, long downloaded) {
+                                    String tempName, long downloaded,
+                                    com.taki.getgo.v3.domain.model.DownloadOptions options) {
+        if (options == null) {
+            options = com.taki.getgo.v3.domain.model.DownloadOptions.defaults();
+        }
         prefs(ctx).edit()
                 .putString(KEY_PAUSED_LINK, link == null ? "" : link)
                 .putBoolean(KEY_PAUSED_AUDIO, audioOnly)
@@ -123,7 +137,25 @@ public final class Prefs {
                 .putInt(KEY_PAUSED_PERCENT, percent)
                 .putString(KEY_PAUSED_TEMP, tempName == null ? "" : tempName)
                 .putLong(KEY_PAUSED_DOWNLOADED, downloaded)
+                .putString(KEY_PAUSED_AUDIO_FORMAT, options.getAudioFormat())
+                .putString(KEY_PAUSED_AUDIO_BITRATE, options.getAudioBitrate())
+                .putString(KEY_PAUSED_VIDEO_FORMAT,
+                        options.getVideoFormatId() == null ? "" : options.getVideoFormatId())
+                .putString(KEY_PAUSED_SUB_LANGS, options.getSubtitleLangs())
+                .putString(KEY_PAUSED_SUB_FORMAT, options.getSubtitleFormat())
+                .putBoolean(KEY_PAUSED_EMBED_SUBS, options.getEmbedSubtitles())
+                .putBoolean(KEY_PAUSED_EMBED_META, options.getEmbedMetadata())
+                .putBoolean(KEY_PAUSED_EMBED_THUMB, options.getEmbedThumbnail())
                 .apply();
+    }
+
+    /** Backwards-compatible: the legacy callers keep their signature. */
+    public static void setPausedJob(Context ctx, String link,
+                                    boolean audioOnly, String quality,
+                                    boolean direct, int percent,
+                                    String tempName, long downloaded) {
+        setPausedJob(ctx, link, audioOnly, quality, direct, percent,
+                tempName, downloaded, null);
     }
 
     public static void clearPausedJob(Context ctx) {
@@ -135,6 +167,14 @@ public final class Prefs {
                 .remove(KEY_PAUSED_PERCENT)
                 .remove(KEY_PAUSED_TEMP)
                 .remove(KEY_PAUSED_DOWNLOADED)
+                .remove(KEY_PAUSED_AUDIO_FORMAT)
+                .remove(KEY_PAUSED_AUDIO_BITRATE)
+                .remove(KEY_PAUSED_VIDEO_FORMAT)
+                .remove(KEY_PAUSED_SUB_LANGS)
+                .remove(KEY_PAUSED_SUB_FORMAT)
+                .remove(KEY_PAUSED_EMBED_SUBS)
+                .remove(KEY_PAUSED_EMBED_META)
+                .remove(KEY_PAUSED_EMBED_THUMB)
                 .apply();
     }
 
@@ -164,6 +204,39 @@ public final class Prefs {
 
     public static long getPausedDownloaded(Context ctx) {
         return prefs(ctx).getLong(KEY_PAUSED_DOWNLOADED, 0);
+    }
+
+    /** Phase 2 option getters — defaults match DownloadOptions. */
+    public static String getPausedAudioFormat(Context ctx) {
+        return prefs(ctx).getString(KEY_PAUSED_AUDIO_FORMAT, "mp3");
+    }
+
+    public static String getPausedAudioBitrate(Context ctx) {
+        return prefs(ctx).getString(KEY_PAUSED_AUDIO_BITRATE, "0");
+    }
+
+    public static String getPausedVideoFormatId(Context ctx) {
+        return prefs(ctx).getString(KEY_PAUSED_VIDEO_FORMAT, "");
+    }
+
+    public static String getPausedSubLangs(Context ctx) {
+        return prefs(ctx).getString(KEY_PAUSED_SUB_LANGS, "");
+    }
+
+    public static String getPausedSubFormat(Context ctx) {
+        return prefs(ctx).getString(KEY_PAUSED_SUB_FORMAT, "srt");
+    }
+
+    public static boolean isPausedEmbedSubs(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_PAUSED_EMBED_SUBS, false);
+    }
+
+    public static boolean isPausedEmbedMeta(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_PAUSED_EMBED_META, true);
+    }
+
+    public static boolean isPausedEmbedThumb(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_PAUSED_EMBED_THUMB, true);
     }
 
     /**

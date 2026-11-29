@@ -250,3 +250,67 @@ all light, all respecting Android's animator-duration-scale = 0
   MCP, torrent, or course-login feature was added, per
   Taqi's confirmed scope ("download capability only").
 - No proprietary or unclear-licence component was added.
+
+## Phase 8 — unit tests (2026-11-06)
+- `gradle testDebugUnitTest` (same env as assembleDebug). 39 tests:
+  ProgressTextParser (8), FormatPicker (6), FormatCodec (4),
+  LinkParser (5), FormatUtils (5), DashboardUiState (10),
+  DashboardSmokeTest (1, Robolectric Compose render check).
+- Egress CA ROTATES: the Hatch CA imported into the JDK cacerts in
+  Phase 1 went stale (old fingerprint FD:86:93:84…, current
+  A5:F8:8A:C2…). If a fresh dl.google.com / Maven fetch fails with a
+  PKIX "signature check failed", re-import the CURRENT CA:
+  `keytool -delete -alias hatch-egress-ca` then `-import` from
+  `/run/hatch/egress-tls/hatch-egress-ca.pem` into BOTH
+  ~/workspace/tools/jdk21 and ~/jdk17 cacerts (storepass changeit).
+- Robolectric quirks in this sandbox:
+  * The test JVM runs as root, so its user.home is /root — NOT ~.
+    Robolectric's default local repo (~/.m2/repository) is therefore
+    the wrong place. The android-all jar is pre-seeded in
+    `.robolectric-deps/` (git-ignored, 150 MB) and
+    `robolectric.dependency.dir` is set to it in app/build.gradle
+    ONLY when that dir exists. In CI the dir is absent, so
+    Robolectric downloads android-all from Maven Central itself
+    (direct internet on the runner) — forcing the property to a
+    missing dir makes every Robolectric test fail at setup
+    (LocalDependencyResolver, IllegalArgumentException).
+  * SDK 35 has no android-all jar here ("API level 35 is not
+    available") — the smoke test uses `@Config(sdk = [34])`.
+  * Robolectric's own fetcher cannot reach Maven Central here
+    (no proxy configured for its HTTP client), so any NEW
+    android-all version must be pre-seeded the same way:
+    download the jar from repo1.maven.org into
+    `.robolectric-deps/` FLAT (just the jar file, no Maven
+    subdirectories — LocalDependencyResolver looks for the bare
+    filename: `android-all-instrumented-14-robolectric-10818077-i6.jar`).
+  * The smoke test renders the real dashboard (paste field +
+    Download button) under SDK 34 with native graphics.
+
+## Beta release checklist
+
+1. Bump `versionCode` in app/build.gradle (all 6.1 betas share
+   versionName "6.1" — versionCode is what the update check
+   compares). Push to main; CI runs `testDebugUnitTest` first,
+   then builds the 5 APKs.
+2. Download the `GetGo-debug` artifact, byte-verify with aapt +
+   apksigner (package, versionCode, signature, launchable
+   activity), compute SHA-256. Compare the signing fingerprint
+   with the previous beta's — it must be IDENTICAL (see 5).
+3. Create the GitHub release (tag `v3.0.0-betaN`) with the 5 APKs
+   named `getgo-v3.0.0-betaN-<abi>.apk` and honest notes.
+4. Update `beta.json` in the PUBLIC repo takidz507/getgo (main):
+   `{"tag": "v3.0.0-betaN", "versionCode": N, "url":
+   "https://github.com/takidz507/getgo-beta/releases/tag/v3.0.0-betaN"}`.
+   The beta's update checker reads this file from
+   raw.githubusercontent.com — if it is stale, the in-app check
+   reports the wrong version. Verify the fetch with curl.
+5. SIGNING (fixed in beta6.1): the CI workflow builds debug APKs
+   signed with the committed `beta-debug.keystore` (alias
+   getgo-beta, SHA-256 fingerprint
+   253f02d005384ad6214854740536219eabc06082a01402c98d71a6d9b2e84f02).
+   Every beta from 6.1 on MUST share this fingerprint — a changed
+   fingerprint is a defect, not a normal install step. Before 6.1
+   every CI run generated a fresh ephemeral debug key, so no beta
+   installed over the previous one; 6.1 still needs
+   uninstall-beta6-first (beta6's key was ephemeral). Say so
+   plainly in the release notes when it ever happens again.
