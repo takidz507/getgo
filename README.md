@@ -14,7 +14,7 @@ Five files, same version, same code — pick yours:
 
 In the app, ⋮ → update check shows a dot when a new version is out.
 
-![GetGo home screen (dark mode)](screenshots/home-dark.jpg)
+![GetGo home screen (dark mode)](screenshots/home-dark.jpg?v=2)
 
 ## Proven on a real phone
 
