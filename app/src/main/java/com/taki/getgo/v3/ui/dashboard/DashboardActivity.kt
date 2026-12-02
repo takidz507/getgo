@@ -152,7 +152,7 @@ class DashboardActivity : ComponentActivity() {
             ) {
                 destination = Destination.Home
             }
-            GetGoTheme(dark = state.dark, amoled = state.amoled, glass = state.glass) {
+            GetGoTheme(dark = state.dark, amoled = state.amoled, glass = state.glass, accent = state.accent) {
                 CompositionLocalProvider(LocalUiSounds provides uiSounds) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     AnimatedContent(
@@ -174,6 +174,8 @@ class DashboardActivity : ComponentActivity() {
                                 onPause = viewModel::pauseDownload,
                                 onResume = viewModel::resumeDownload,
                                 onCancel = viewModel::cancelDownload,
+                                onRestart = viewModel::restartDownload,
+                                onAccentChange = viewModel::setAccent,
                                 onOpenSettings = { destination = Destination.Settings },
                                 onCheckUpdate = { checkForUpdate() },
                                 onOpenDownloads = { openDownloads() },
@@ -213,6 +215,11 @@ class DashboardActivity : ComponentActivity() {
                                 onTogglePlaylist = viewModel::togglePlaylist,
                                 onDownloadPlaylistItem = viewModel::downloadPlaylistItem,
                                 onDownloadPlaylist = viewModel::downloadPlaylist,
+                                onDeletePlaylist = viewModel::deletePlaylist,
+                                onDeleteSelectedPlaylistItems = viewModel::deleteSelectedPlaylistItems,
+                                onDownloadSelectedPlaylistItems = viewModel::downloadSelectedPlaylistItems,
+                                onTogglePlaylistItemSelection = viewModel::togglePlaylistItemSelection,
+                                onClearPlaylistSelection = viewModel::clearPlaylistSelection,
                                 notificationEntry = notificationEntry,
                                 onEntranceFinished = { notificationEntry = false }
                             )
@@ -220,9 +227,10 @@ class DashboardActivity : ComponentActivity() {
                                 dark = state.dark,
                                 amoled = state.amoled,
                                 glass = state.glass,
+                                accent = state.accent,
                                 maxConcurrent = state.maxConcurrent,
                                 language = state.language,
-                                versionLabel = "GetGo v1.0 — site downloads via yt-dlp, updated nightly",
+                                versionLabel = "GetGo v3.0.0-beta4 — site downloads via yt-dlp, updated nightly",
                                 ytdlpVersion = state.ytdlpVersion,
                                 ytdlpLastCheck = state.ytdlpLastCheck,
                                 ytdlpAutoUpdate = state.ytdlpAutoUpdate,
@@ -239,6 +247,7 @@ class DashboardActivity : ComponentActivity() {
                                 onDarkChange = viewModel::setDark,
                                 onAmoledChange = viewModel::setAmoled,
                                 onGlassChange = viewModel::setGlass,
+                                onAccentChange = viewModel::setAccent,
                                 onMaxConcurrentChange = viewModel::setMaxConcurrent,
                                 onLanguageChange = { lang ->
                                     viewModel.setLanguage(lang)

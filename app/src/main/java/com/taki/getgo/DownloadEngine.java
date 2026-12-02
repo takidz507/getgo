@@ -48,6 +48,16 @@ public final class DownloadEngine {
         // the partial file is kept and the job is saved in Prefs.
         default void onPaused(int percent) {
         }
+        // Beta3: fired for extractor lines that carry no progress
+        // value (the extraction phase: "[youtube:tab] Downloading
+        // item 3 of 55", "[youtube] Extracting URL: ..."). The
+        // library delivers every line (progress -1 when the line
+        // carries none); forwarding them lets the UI say what is
+        // actually happening during the 0% extraction stall
+        // instead of looking stuck. Default so existing listeners
+        // keep compiling.
+        default void onPhase(String line) {
+        }
     }
 
     // Phase 3: per-job isolation. Two jobs running at once must
@@ -528,6 +538,12 @@ public final class DownloadEngine {
                                 String text = line != null && !line.isEmpty()
                                         ? line : pct + "%";
                                 listener.onProgress(pct, text);
+                            } else if (line != null && !line.isEmpty()) {
+                                // Beta3: a line with no progress value
+                                // is the extractor talking, not the
+                                // download — forward it as the phase
+                                // (see Listener.onPhase).
+                                listener.onPhase(line);
                             }
                             return Unit.INSTANCE;
                         }

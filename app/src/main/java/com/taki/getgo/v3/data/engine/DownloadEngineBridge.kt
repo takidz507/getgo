@@ -22,6 +22,8 @@ class DownloadEngineBridge(context: Context) {
 
     interface Callback {
         fun onStatus(text: String)
+        /** Beta3: an extractor line with no progress value (the extraction phase). */
+        fun onPhase(line: String)
         fun onProgress(percent: Int, downloadedBytes: Long, totalBytes: Long, speedBytesPerSecond: Long, etaSeconds: Long)
         fun onSaved(fileName: String, quality: String)
         fun onPaused(percent: Int)
@@ -43,6 +45,7 @@ class DownloadEngineBridge(context: Context) {
     ) {
         val eng = DownloadEngine(appContext, object : DownloadEngine.Listener {
             override fun onStatus(text: String) = callback.onStatus(text)
+            override fun onPhase(line: String) = callback.onPhase(line)
             override fun onProgress(percent: Int, text: String) {
                 val parsed = ProgressTextParser.parse(text, percent)
                 callback.onProgress(
@@ -66,6 +69,7 @@ class DownloadEngineBridge(context: Context) {
     fun resumePaused(callback: Callback): Boolean {
         val eng = DownloadEngine(appContext, object : DownloadEngine.Listener {
             override fun onStatus(text: String) = callback.onStatus(text)
+            override fun onPhase(line: String) = callback.onPhase(line)
             override fun onProgress(percent: Int, text: String) {
                 val parsed = ProgressTextParser.parse(text, percent)
                 callback.onProgress(
@@ -101,6 +105,7 @@ class DownloadEngineBridge(context: Context) {
     ) {
         val eng = DownloadEngine(appContext, object : DownloadEngine.Listener {
             override fun onStatus(text: String) = callback.onStatus(text)
+            override fun onPhase(line: String) = callback.onPhase(line)
             override fun onProgress(percent: Int, text: String) {
                 val parsed = ProgressTextParser.parse(text, percent)
                 callback.onProgress(

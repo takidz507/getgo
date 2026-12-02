@@ -44,6 +44,14 @@ class PlaylistRepositoryImpl @Inject constructor(
         dao.deleteItems(playlistId)
         dao.deletePlaylist(playlistId)
     }
+
+    override suspend fun deletePlaylistItems(playlistId: String, urls: List<String>) {
+        if (urls.isEmpty()) return
+        // Count first: the downloaded counter is denormalised and
+        // must drop for deleted items that were downloaded.
+        dao.decrementDownloadedForDeleted(playlistId, urls)
+        dao.deleteItemsByUrls(playlistId, urls)
+    }
 }
 
 private fun PlaylistItemEntity.toDomain(): PlaylistItem = PlaylistItem(

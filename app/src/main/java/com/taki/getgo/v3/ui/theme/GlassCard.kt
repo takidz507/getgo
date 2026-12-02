@@ -42,7 +42,12 @@ fun GlassCard(
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(cornerRadius))
-                .background(neutralGlassBrush())
+                // Glass build: the ONE shared frost (see
+                // frostedGlassBrush) — the link field, progress
+                // cards, Settings sections, mini-player and
+                // recent rows all share this fill with the tab
+                // bar, so the app reads as one design language.
+                .background(frostedGlassBrush())
                 .border(1.dp, glassBorderBrush(), RoundedCornerShape(cornerRadius))
         ) {
             Card(
@@ -63,7 +68,7 @@ fun GlassCard(
                         Brush.horizontalGradient(
                             listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.4f),
+                                Color.White.copy(alpha = 0.55f),
                                 Color.Transparent
                             )
                         )

@@ -94,17 +94,24 @@ val LocalUiSounds = compositionLocalOf<UiSounds> { UiSounds.Silent }
  * tab — the tab's own fill is translucent, so the shadow showed
  * through as a hard-edged rectangle under the icon. Tabs get
  * the scale + click only, no shadow.
+ *
+ * Glass build: `interactionSource` lets a caller share the
+ * pressed state — the press-glow halo (see pressGlow in
+ * GlassWidgets.kt) reads the same source, so the halo and the
+ * scale agree about when the finger is down. Null (default)
+ * keeps the old behaviour: an internal source.
  */
 @Composable
 fun Modifier.feedbackClickable(
     shape: Shape = RoundedCornerShape(50),
     enabled: Boolean = true,
     shadow: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit
 ): Modifier {
     val sounds = LocalUiSounds.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.97f else 1f,
         animationSpec = spring(
@@ -119,7 +126,7 @@ fun Modifier.feedbackClickable(
             scaleX = scale
             scaleY = scale
         }
-        .clickable(interactionSource = interactionSource, indication = null, enabled = enabled) {
+        .clickable(interactionSource = source, indication = null, enabled = enabled) {
             sounds.click()
             onClick()
         }

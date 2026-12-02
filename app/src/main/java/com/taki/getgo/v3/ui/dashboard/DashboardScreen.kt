@@ -10,14 +10,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,12 +33,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -54,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -62,6 +75,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -77,16 +91,20 @@ import com.taki.getgo.R
 import com.taki.getgo.v3.domain.model.Download
 import com.taki.getgo.v3.domain.model.LibraryItem
 import com.taki.getgo.v3.ui.player.PlayerState
+import com.taki.getgo.v3.ui.theme.Accent
 import com.taki.getgo.v3.ui.theme.GetGoBlue
 import com.taki.getgo.v3.ui.theme.GetGoSky
+import com.taki.getgo.v3.ui.theme.palette
 import com.taki.getgo.v3.ui.theme.GlassCard
 import com.taki.getgo.v3.ui.theme.GlassChip
 import com.taki.getgo.v3.ui.theme.GlassCircleButton
 import com.taki.getgo.v3.ui.theme.GlassPill
 import com.taki.getgo.v3.ui.theme.LocalUiSounds
 import com.taki.getgo.v3.ui.theme.MediaCover
+import com.taki.getgo.v3.ui.theme.LocalAccent
 import com.taki.getgo.v3.ui.theme.blueGlassBrush
 import com.taki.getgo.v3.ui.theme.feedbackClickable
+import com.taki.getgo.v3.ui.theme.frostedGlassBrush
 import com.taki.getgo.v3.ui.theme.glassBorderBrush
 import com.taki.getgo.v3.ui.theme.isAudioPath
 import com.taki.getgo.v3.ui.theme.neutralGlassBrush
@@ -123,6 +141,11 @@ fun DashboardScreen(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
+    // Beta3: restart from zero (behind a confirmation dialog).
+    onRestart: (String) -> Unit,
+    // Beta3: accent colour (changed from Settings only now —
+    // the logo long-press picker is gone).
+    onAccentChange: (Accent) -> Unit,
     onOpenSettings: () -> Unit,
     onCheckUpdate: () -> Unit,
     // Beta4: opens the system Downloads screen (the "Save to"
@@ -174,6 +197,16 @@ fun DashboardScreen(
         }
     }
 
+    // Playlist delete confirmations. The delete dialogs carry a
+    // checkbox for "also delete the downloaded files" — the
+    // choice is made inside the dialog, before anything is
+    // deleted.
+    // (The accent picker dialog is gone: the logo long-press
+    // that opened it was removed — the accent changes from
+    // Settings only now. onAccentChange stays as a parameter
+    // for that Settings path.)
+    var restartTarget by remember { mutableStateOf<Download?>(null) }
+
     if (state.showFormatSheet) {
         FormatPickerSheet(
             state = state,
@@ -218,22 +251,32 @@ fun DashboardScreen(
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Header: smaller in beta5 — beta4's 52dp logo + 32sp title
-        // ate the screen, per Taqi. The logo is still the real
-        // ic_launcher mark (byte-identical to v2.4.0).
+        // Header: the logo is the REAL launcher icon artwork —
+        // the ic_launcher variant drawable matching the current
+        // accent (painterResource, tint Unspecified), 36dp. ONE
+        // logo only; the accent swaps the variant, never a
+        // redrawn shape. It is not a button: no tap, no
+        // long-press, it does nothing.
+        // Glass build: the header is a subtle frosted band now —
+        // the shared frost at half strength, same border as the
+        // bar. Layout unchanged: same row, same children.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 8.dp),
+                .clip(RoundedCornerShape(24.dp))
+                .background(frostedGlassBrush(0.55f))
+                .border(1.dp, glassBorderBrush(), RoundedCornerShape(24.dp))
+                .padding(top = 8.dp, bottom = 8.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_launcher),
+                painter = painterResource(LocalAccent.current.iconRes),
                 contentDescription = "GetGo",
                 tint = Color.Unspecified,
                 modifier = Modifier.size(36.dp)
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 "GetGo",
                 fontSize = 24.sp,
@@ -519,12 +562,34 @@ fun DashboardScreen(
                             onOpenDownloads = onOpenDownloads,
                             // Beta6.1: site thumbnail for the
                             // in-progress cover.
-                            thumbnailUrl = state.thumbnails[download.url]
+                            thumbnailUrl = state.thumbnails[download.url],
+                            onRestart = { restartTarget = download }
                         )
                     }
                 }
             }
         }
+    }
+
+    // Beta3: restart from zero — confirmed, because it wipes the
+    // progress the user already downloaded.
+    restartTarget?.let { download ->
+        AlertDialog(
+            onDismissRequest = { restartTarget = null },
+            title = { Text(stringResource(R.string.v3_restart_confirm_title)) },
+            text = { Text(stringResource(R.string.v3_restart_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRestart(download.url)
+                    restartTarget = null
+                }) { Text(stringResource(R.string.v3_restart)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { restartTarget = null }) {
+                    Text(stringResource(R.string.v3_cancel))
+                }
+            }
+        )
     }
 }
 
@@ -593,6 +658,19 @@ private fun BigDownloadButton(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "orb-press-scale"
     )
+    // Glass build: the orb is a frosted-glass surface now, not
+    // a solid glossy ball — its gradient is translucent at the
+    // rim (most opaque in the middle, where the white label
+    // sits), its border is brighter at the top, and a soft top
+    // sheen replaces beta4's removed specular pill. Pressing it
+    // lights an accent halo around it (the same press glow as
+    // the pills and the tab bar).
+    val palette = LocalAccent.current
+    val orbGlowAlpha by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(180),
+        label = "orb-glow"
+    )
     // v1.0: long-press cancel progress (0..1 over 3 seconds).
     // Driven by a LaunchedEffect on the press state, not by a
     // job inside the gesture detector: while the orb is held and
@@ -632,9 +710,25 @@ private fun BigDownloadButton(
     }
 
     // Outer container: room for the expanding ripple and the
-    // progress ring around the orb.
+    // progress ring around the orb — and for the press-glow halo,
+    // which spills outside the orb.
     Box(
-        modifier = Modifier.size(300.dp),
+        modifier = Modifier
+            .size(300.dp)
+            .drawBehind {
+                if (orbGlowAlpha > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                palette.main.copy(alpha = 0.6f * orbGlowAlpha),
+                                palette.main.copy(alpha = 0f)
+                            ),
+                            center = center,
+                            radius = 185.dp.toPx()
+                        )
+                    )
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -648,7 +742,12 @@ private fun BigDownloadButton(
                 .border(2.dp, GetGoSky, CircleShape)
         )
         // Progress ring (only while downloading): a faint track
-        // plus the filled arc for the overall progress.
+        // plus the filled arc for the overall progress. The two
+        // accent colours are read here (composable scope) because
+        // GetGoSky/GetGoBlue are @Composable getters and cannot
+        // be read inside the Canvas draw scope below.
+        val ringSky = GetGoSky
+        val ringBlue = GetGoBlue
         if (progress != null) {
             Canvas(modifier = Modifier.size(256.dp)) {
                 val stroke = 6.dp.toPx()
@@ -664,7 +763,7 @@ private fun BigDownloadButton(
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    brush = Brush.linearGradient(listOf(GetGoSky, GetGoBlue)),
+                    brush = Brush.linearGradient(listOf(ringSky, ringBlue)),
                     startAngle = -90f,
                     sweepAngle = (progress * 360f).coerceIn(0f, 360f),
                     useCenter = false,
@@ -692,7 +791,14 @@ private fun BigDownloadButton(
                 )
             }
         }
-        // The orb itself.
+        // The orb itself. The whole gradient reads the accent
+        // palette — the old mix had hardcoded blue stops, which
+        // left the orb mostly blue with only a small accent
+        // patch at the top-left. Glass build: the stops are
+        // translucent (most opaque in the middle, where the
+        // white label sits, frosted toward the rim) and the
+        // border is brighter at the top — the same frosted-glass
+        // treatment as the tab bar.
         Box(
             modifier = Modifier
                 .size(240.dp)
@@ -704,17 +810,26 @@ private fun BigDownloadButton(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF9ED2F8),
-                            GetGoSky,
-                            GetGoBlue,
-                            Color(0xFF1E6FB8),
-                            Color(0xFF175A96)
+                            palette.light.copy(alpha = 0.95f),
+                            palette.sky.copy(alpha = 0.85f),
+                            palette.main.copy(alpha = 0.75f),
+                            palette.deep.copy(alpha = 0.6f),
+                            palette.deeper.copy(alpha = 0.45f)
                         ),
                         center = androidx.compose.ui.geometry.Offset(110f, 80f),
                         radius = 340f
                     )
                 )
-                .border(1.5.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                .border(
+                    1.5.dp,
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.7f),
+                            Color.White.copy(alpha = 0.25f)
+                        )
+                    ),
+                    CircleShape
+                )
                 .pointerInput(cancellable) {
                     detectTapGestures(
                         onPress = {
@@ -768,6 +883,22 @@ private fun BigDownloadButton(
                     }
                     drawPath(path, Color.White.copy(alpha = 0.16f))
                 }
+            }
+            // Glass build: soft top sheen — a radial white glow
+            // fading down from the top of the orb. No hard edges
+            // (beta4's specular pill read as a separate square;
+            // this is a gradient, not a shape).
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.32f),
+                            Color.White.copy(alpha = 0f)
+                        ),
+                        center = Offset(size.width / 2f, size.height * 0.12f),
+                        radius = size.width * 0.55f
+                    )
+                )
             }
             // v1.0: red wash rising with the long-press hold.
             if (cancelProgress.value > 0f) {
@@ -930,6 +1061,16 @@ private fun RecentDownloadRow(item: LibraryItem, onPlay: () -> Unit) {
     }
 }
 
+/**
+ * Beta3: the professional progress card — the in-app expanded
+ * card of the Live Update. A curved (arc) progress ring with the
+ * percent in the middle, the thick linear bar beneath it, the
+ * live phase line while the job is still extracting at 0%
+ * (with an animated indicator — the job is working, not stuck),
+ * and Pause / Resume + Cancel + Restart-from-zero. The glass
+ * touch is the same GlassCard everywhere; nothing here looks
+ * cheap: no bare text row pretending to be a card.
+ */
 @Composable
 private fun ProgressCard(
     download: Download,
@@ -943,10 +1084,21 @@ private fun ProgressCard(
     // Beta6.1: the site thumbnail (yt-dlp metadata) for this
     // download — the card shows the cover while downloading, not
     // just after it finishes.
-    thumbnailUrl: String? = null
+    thumbnailUrl: String? = null,
+    // Beta3 (beta4): restart from zero — confirmed on
+    // the screen, because it wipes downloaded progress.
+    onRestart: () -> Unit
 ) {
     var showErrorDetails by remember { mutableStateOf(false) }
     val paused = download.status.name == "PAUSED"
+    val targetProgress = (download.progress / 100f).coerceIn(0f, 1f)
+    // The ring and the bar glide to each new percent instead of
+    // jumping — one animated value drives both.
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(400),
+        label = "progress"
+    )
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -982,21 +1134,56 @@ private fun ProgressCard(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            // Thick rounded bar (the mockup's), not the thin Material one.
-            ThickProgressBar(progress = (download.progress / 100f).coerceIn(0f, 1f))
-            Spacer(Modifier.height(10.dp))
-            val detail = buildString {
-                append(FormatUtils.formatProgress(download.downloadedBytes, download.totalBytes))
-                if (download.speedBytesPerSecond > 0) {
-                    append(" • ")
-                    append(FormatUtils.formatSpeed(download.speedBytesPerSecond))
-                }
-                if (download.etaSeconds > 0) {
-                    append(" • ")
-                    append(FormatUtils.formatEta(download.etaSeconds))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The arc: a 270° ring with the percent inside.
+                ArcProgress(
+                    progress = animatedProgress,
+                    modifier = Modifier.size(96.dp)
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    // The real phase while nothing has downloaded
+                    // yet ("Getting playlist info…",
+                    // "Extracting video 3 of 55…") — with an
+                    // animated spinner so the 0% stall reads as
+                    // work in progress, never as a freeze. Once
+                    // bytes flow, the percent + speed + ETA take
+                    // over.
+                    if (download.phase != null && download.progress == 0 && download.downloadedBytes <= 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = GetGoSky
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                download.phase!!,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 14.sp,
+                                color = GetGoSky
+                            )
+                        }
+                    } else {
+                        val detail = buildString {
+                            append(FormatUtils.formatProgress(download.downloadedBytes, download.totalBytes))
+                            if (download.speedBytesPerSecond > 0) {
+                                append(" • ")
+                                append(FormatUtils.formatSpeed(download.speedBytesPerSecond))
+                            }
+                            if (download.etaSeconds > 0) {
+                                append(" • ")
+                                append(FormatUtils.formatEta(download.etaSeconds))
+                            }
+                        }
+                        Text(detail, fontSize = 15.sp, color = GetGoSky)
+                    }
                 }
             }
-            Text(detail, fontSize = 15.sp, color = GetGoSky)
+            Spacer(Modifier.height(12.dp))
+            // Thick rounded bar (the mockup's), not the thin Material one.
+            ThickProgressBar(progress = animatedProgress)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Beta4: the queue count is a status chip, NOT a
@@ -1009,6 +1196,14 @@ private fun ProgressCard(
                 GlassPill(selected = false, onClick = onOpenDownloads) {
                     Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.v3_save_to_downloads), fontSize = 13.sp)
+                }
+                // Restart from zero (expanded card only — never
+                // the capsule): deletes the partial and starts at
+                // 0%. The confirmation dialog lives on the screen
+                // (restartTarget); the card only asks for it.
+                GlassPill(selected = false, onClick = onRestart) {
+                    Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.v3_restart), fontSize = 13.sp)
                 }
             }
             // v1.0: a failed job shows the SHORT friendly line,
@@ -1042,6 +1237,45 @@ private fun ProgressCard(
     }
 }
 
+/**
+ * Beta3: the curved progress line — a 270° arc ring (gap at the
+ * bottom) with the percent in the middle. Track is translucent,
+ * the fill is the accent; round caps, no square ends.
+ */
+@Composable
+private fun ArcProgress(
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalAccent.current
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 10.dp.toPx()
+            drawArc(
+                color = Color.White.copy(alpha = 0.12f),
+                startAngle = 135f,
+                sweepAngle = 270f,
+                useCenter = false,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+            if (progress > 0f) {
+                drawArc(
+                    color = palette.main,
+                    startAngle = 135f,
+                    sweepAngle = 270f * progress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
+        }
+        Text(
+            "${(progress * 100).toInt()}%",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
 /** Thick rounded progress bar: translucent track, blue gradient fill. */
 @Composable
 private fun ThickProgressBar(progress: Float) {
@@ -1063,3 +1297,54 @@ private fun ThickProgressBar(progress: Float) {
         )
     }
 }
+
+@Composable
+private fun LibraryRow(
+    item: LibraryItem,
+    onPlay: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: () -> Unit
+) {
+    GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                if (item.isAudio) Icons.Filled.Audiotrack else Icons.Filled.Movie,
+                contentDescription = null,
+                tint = GetGoSky
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                Text(
+                    FormatUtils.formatSize(item.sizeBytes),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onPlay) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.v3_play))
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.v3_share))
+            }
+            IconButton(onClick = onRename) {
+                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.v3_rename))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.v3_delete))
+            }
+        }
+    }
+}
+
+/**
+ * (The Beta3 accent picker dialog lived here — opened by
+ * long-pressing the logo. Removed: the logo is a plain display
+ * now, and the accent changes from Settings only.)
+ */

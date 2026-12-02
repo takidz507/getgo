@@ -58,3 +58,4 @@ jobs:
         with:
           name: GetGo-debug
           path: GetGo-*.apk
+          retention-days: 3

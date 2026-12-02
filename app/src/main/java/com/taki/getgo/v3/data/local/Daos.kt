@@ -116,6 +116,22 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId")
     suspend fun deleteItems(playlistId: String)
 
+    /** Beta3: delete specific items (single or multi-select). */
+    @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId AND url IN (:urls)")
+    suspend fun deleteItemsByUrls(playlistId: String, urls: List<String>)
+
+    /**
+     * Beta3: drop the downloaded counter for deleted items that
+     * were downloaded. Runs BEFORE the delete (the subquery
+     * counts the items being deleted); clamped at zero.
+     */
+    @Query(
+        "UPDATE playlists SET downloadedCount = MAX(0, downloadedCount - " +
+            "(SELECT COUNT(*) FROM playlist_items WHERE playlistId = :playlistId " +
+            "AND url IN (:urls) AND downloaded = 1)) WHERE id = :playlistId"
+    )
+    suspend fun decrementDownloadedForDeleted(playlistId: String, urls: List<String>)
+
     @Query("DELETE FROM playlists WHERE id = :playlistId")
     suspend fun deletePlaylist(playlistId: String)
 }

@@ -28,6 +28,9 @@ class EnqueueDownloadUseCase @Inject constructor(
         options: DownloadOptions = DownloadOptions.defaults(),
         // v1.0: playlist downloads tag their rows with the
         // playlist id, so a playlist's items stay grouped.
+        // Beta3: without it the playlist's "12/55 downloaded"
+        // counter can never move — the service marks the item
+        // downloaded on completion using this id.
         playlistId: String? = null
     ): Result {
         val link = rawLink.trim()

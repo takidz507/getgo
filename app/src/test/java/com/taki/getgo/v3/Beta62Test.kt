@@ -73,13 +73,13 @@ class Beta62Test {
     val composeRule = createComposeRule()
 
     @Test
-    fun versionName_is10() {
-        assertEquals("1.0", BuildConfig.VERSION_NAME)
+    fun versionName_isBeta4() {
+        assertEquals("3.0.0-beta4", BuildConfig.VERSION_NAME)
     }
 
     @Test
-    fun versionCode_is35() {
-        assertEquals(35, BuildConfig.VERSION_CODE)
+    fun versionCode_is40() {
+        assertEquals(40, BuildConfig.VERSION_CODE)
     }
 
     private fun setDashboardContent() {
@@ -96,6 +96,8 @@ class Beta62Test {
                         onPause = {},
                         onResume = {},
                         onCancel = {},
+                        onRestart = {},
+                        onAccentChange = {},
                         onOpenSettings = {},
                         onCheckUpdate = {},
                         onOpenDownloads = {},
@@ -317,6 +319,8 @@ class Beta62Test {
                         onPause = {},
                         onResume = {},
                         onCancel = {},
+                        onRestart = {},
+                        onAccentChange = {},
                         onOpenSettings = {},
                         onCheckUpdate = {},
                         onOpenDownloads = {},

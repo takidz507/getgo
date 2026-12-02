@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.taki.getgo">
 
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <supports-screens
         android:anyDensity="true"
         android:smallScreens="true"
@@ -15,6 +15,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Updates: the promotion request needs
+         this declaration (targetSdk 36). On Android 16.0 the
+         permission exists in the manifest only — it is never
+         granted there — but declaring it is still correct, and
+         it is what the Live Updates eligibility check looks
+         for. See LiveUpdateCompat. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application
         android:name=".v3.GetGoApp"
@@ -27,17 +34,77 @@
         android:label="@string/app_name"
         android:theme="@style/AppTheme">
         <!-- v3 entry point: Jetpack Compose dashboard. Phase 4:
-             picture-in-picture for the in-app player. -->
+             picture-in-picture for the in-app player.
+             The LAUNCHER filter lives on the per-accent
+             activity-aliases below (one per accent), not here —
+             so the launcher icon follows the accent. The blue
+             alias is enabled by default; the others are enabled
+             by AccentIconSwitcher when the user picks a colour.
+             The activity itself stays enabled: it is the aliases'
+             target, and disabling it would break the app. -->
         <activity
             android:name=".v3.ui.dashboard.DashboardActivity"
             android:exported="true"
             android:supportsPictureInPicture="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
+        <!-- Beta3: one launcher alias per accent. Only the alias
+             matching the saved accent is enabled; the switcher
+             (AccentIconSwitcher) enables the picked one and
+             disables the other three, and GetGoApp re-applies
+             the saved accent's alias at startup so the icon
+             keeps its colour across restarts and reboots. -->
+        <activity-alias
+            android:name=".DashboardActivityBlue"
+            android:targetActivity=".v3.ui.dashboard.DashboardActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:roundIcon="@drawable/ic_launcher"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".DashboardActivityGreen"
+            android:targetActivity=".v3.ui.dashboard.DashboardActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_green"
+            android:roundIcon="@drawable/ic_launcher_green"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".DashboardActivityPink"
+            android:targetActivity=".v3.ui.dashboard.DashboardActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_pink"
+            android:roundIcon="@drawable/ic_launcher_pink"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".DashboardActivityRed"
+            android:targetActivity=".v3.ui.dashboard.DashboardActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_red"
+            android:roundIcon="@drawable/ic_launcher_red"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- v3 foreground download service (Kotlin). -->
         <service
             android:name=".v3.service.GetGoDownloadService"

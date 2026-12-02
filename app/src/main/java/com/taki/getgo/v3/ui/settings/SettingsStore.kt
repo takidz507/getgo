@@ -2,6 +2,7 @@ package com.taki.getgo.v3.ui.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.taki.getgo.v3.ui.theme.Accent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,13 +26,13 @@ class SettingsStore @Inject constructor(
     private val prefs: SharedPreferences =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    private val _dark = MutableStateFlow(prefs.getBoolean(KEY_DARK, false))
+    private val _dark = MutableStateFlow(prefs.getBoolean(KEY_DARK, true))
     val dark: StateFlow<Boolean> = _dark.asStateFlow()
 
-    private val _amoled = MutableStateFlow(prefs.getBoolean(KEY_AMOLED, false))
+    private val _amoled = MutableStateFlow(prefs.getBoolean(KEY_AMOLED, true))
     val amoled: StateFlow<Boolean> = _amoled.asStateFlow()
 
-    private val _glass = MutableStateFlow(prefs.getBoolean(KEY_GLASS, false))
+    private val _glass = MutableStateFlow(prefs.getBoolean(KEY_GLASS, true))
     val glass: StateFlow<Boolean> = _glass.asStateFlow()
 
     // Phase 2: remembered format defaults (last used wins). No
@@ -69,7 +70,7 @@ class SettingsStore @Inject constructor(
         _amoled.value = value
     }
 
-    /** Liquid Glass is DEFAULT OFF. */
+    /** Liquid Glass is DEFAULT ON (beta4: dark + AMOLED + glass all ON on first launch). */
     fun setGlass(value: Boolean) {
         prefs.edit().putBoolean(KEY_GLASS, value).apply()
         _glass.value = value
@@ -128,6 +129,19 @@ class SettingsStore @Inject constructor(
 
     private val _ytdlpAutoUpdate = MutableStateFlow(prefs.getBoolean(KEY_YTDLP_AUTO_UPDATE, true))
     val ytdlpAutoUpdate: StateFlow<Boolean> = _ytdlpAutoUpdate.asStateFlow()
+
+    // Beta3: accent colour — "blue" (default, the original
+    // #368ECD), "green", "pink", "red". Hue swap only: the same
+    // local getgo_prefs file, the same pattern as dark/amoled/
+    // glass, so the choice survives closing and reopening the
+    // app. An unknown stored value falls back to blue.
+    private val _accent = MutableStateFlow(Accent.fromKey(prefs.getString(KEY_ACCENT, Accent.BLUE.key)))
+    val accent: StateFlow<Accent> = _accent.asStateFlow()
+
+    fun setAccent(value: Accent) {
+        prefs.edit().putString(KEY_ACCENT, value.key).apply()
+        _accent.value = value
+    }
 
     fun setYtdlpVersion(value: String) {
         prefs.edit().putString(KEY_YTDLP_VERSION, value).apply()
@@ -194,7 +208,11 @@ class SettingsStore @Inject constructor(
     }
 
     companion object {
-        private const val FILE = "getgo_prefs"
+        // FILE / KEY_ACCENT are public (not private): GetGoApp
+        // reads the saved accent at startup to re-apply the
+        // launcher-icon alias — the same single source of truth,
+        // no duplicated strings.
+        const val FILE = "getgo_prefs"
         private const val KEY_DARK = "dark_mode"
         private const val KEY_AMOLED = "amoled_mode"
         private const val KEY_GLASS = "liquid_glass"
@@ -212,6 +230,7 @@ class SettingsStore @Inject constructor(
         private const val KEY_UI_SOUNDS_VOLUME = "v3_ui_sounds_volume"
         const val DEFAULT_UI_SOUNDS_VOLUME = 0.2f
         private const val KEY_NOTIF_ASKED = "v3_notif_asked"
+        const val KEY_ACCENT = "v3_accent"
         const val DEFAULT_MAX_CONCURRENT = 3
     }
 }

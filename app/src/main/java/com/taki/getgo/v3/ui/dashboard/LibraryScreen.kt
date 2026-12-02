@@ -4,6 +4,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,19 +16,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -47,7 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taki.getgo.R
 import com.taki.getgo.v3.domain.model.LibraryItem
+import com.taki.getgo.v3.domain.model.Playlist
 import com.taki.getgo.v3.domain.repository.PlaylistItem
+import com.taki.getgo.v3.ui.theme.GetGoBlue
 import com.taki.getgo.v3.ui.theme.GlassCard
 import com.taki.getgo.v3.ui.theme.LocalUiSounds
 import com.taki.getgo.v3.ui.theme.MediaCover
@@ -66,6 +78,7 @@ import kotlinx.coroutines.launch
  * fills the screen; the tab bar stays pinned at the very bottom
  * (hoisted to the activity).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     tab: LibraryTab,
@@ -77,6 +90,13 @@ fun LibraryScreen(
     onTogglePlaylist: (String) -> Unit,
     onDownloadPlaylistItem: (PlaylistItem) -> Unit,
     onDownloadPlaylist: (String) -> Unit,
+    // Beta3 (beta4): playlist delete + multi-select. Defaults keep
+    // the beta5 navigation test compiling without the new wiring.
+    onDeletePlaylist: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteSelectedPlaylistItems: (Boolean) -> Unit = {},
+    onDownloadSelectedPlaylistItems: () -> Unit = {},
+    onTogglePlaylistItemSelection: (PlaylistItem) -> Unit = {},
+    onClearPlaylistSelection: () -> Unit = {},
     // Beta6: opened from a "download finished" notification —
     // the list plays the same one-time liquid-glass entry as Home.
     notificationEntry: Boolean = false,
@@ -85,6 +105,14 @@ fun LibraryScreen(
 ) {
     var renameTarget by remember { mutableStateOf<LibraryItem?>(null) }
     var renameText by remember { mutableStateOf("") }
+    // Beta3 (beta4): playlist delete confirmations. The delete
+    // dialogs carry a checkbox for "also delete the downloaded
+    // files" — the choice is made inside the dialog, before
+    // anything is deleted.
+    var deletePlaylistTarget by remember { mutableStateOf<Playlist?>(null) }
+    var deletePlaylistFiles by remember { mutableStateOf(false) }
+    var deleteItemsConfirm by remember { mutableStateOf(false) }
+    var deleteItemsFiles by remember { mutableStateOf(false) }
     val sounds = LocalUiSounds.current
 
     // Beta6: notification entry — fade + slight scale, once.
@@ -152,6 +180,8 @@ fun LibraryScreen(
             if (tab == LibraryTab.PLAYLISTS) {
                 items(state.playlists, key = { it.id }) { playlist ->
                     val expanded = state.expandedPlaylistId == playlist.id
+                    val pendingCount = (playlist.itemCount - playlist.downloadedCount).coerceAtLeast(0)
+                    val selectionMode = state.selectedPlaylistItems.isNotEmpty()
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -176,9 +206,41 @@ fun LibraryScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${playlist.downloadedCount}/${playlist.itemCount} downloaded",
+                                        if (playlist.itemCount > 0 && playlist.downloadedCount >= playlist.itemCount) {
+                                            stringResource(R.string.v3_playlist_completed)
+                                        } else {
+                                            stringResource(
+                                                R.string.v3_playlist_count,
+                                                playlist.downloadedCount,
+                                                playlist.itemCount
+                                            )
+                                        },
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                // Beta3 (beta4): one-tap resume on
+                                // the card itself — continues the
+                                // pending videos only, no
+                                // re-selecting, no re-downloading
+                                // what is done.
+                                if (pendingCount > 0) {
+                                    TextButton(
+                                        onClick = { sounds.click(); onDownloadPlaylist(playlist.id) }
+                                    ) {
+                                        Text(stringResource(R.string.v3_download))
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        sounds.click()
+                                        deletePlaylistFiles = false
+                                        deletePlaylistTarget = playlist
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.v3_playlist_delete)
                                     )
                                 }
                                 Text(if (expanded) "▲" else "▼", fontSize = 13.sp)
@@ -190,13 +252,96 @@ fun LibraryScreen(
                                 ) {
                                     Text(stringResource(R.string.v3_download_all_pending))
                                 }
-                                state.expandedItems.forEach { item ->
+                                // Beta3 (beta4): multi-select action
+                                // bar (long-press an item to start
+                                // selecting). Same mode serves
+                                // "Download selected" and "Delete
+                                // selected".
+                                if (selectionMode) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                            .padding(horizontal = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Text(
+                                            stringResource(
+                                                R.string.v3_selected_count,
+                                                state.selectedPlaylistItems.size
+                                            ),
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = onDownloadSelectedPlaylistItems) {
+                                            Text(
+                                                stringResource(
+                                                    R.string.v3_download_selected,
+                                                    state.selectedPlaylistItems.size
+                                                )
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                deleteItemsFiles = false
+                                                deleteItemsConfirm = true
+                                            }
+                                        ) {
+                                            Text(stringResource(R.string.v3_delete_selected))
+                                        }
+                                        TextButton(onClick = onClearPlaylistSelection) {
+                                            Text(stringResource(R.string.v3_cancel))
+                                        }
+                                    }
+                                }
+                                state.expandedItems.forEach { item ->
+                                    val selected = state.selectedPlaylistItems.contains(item.url)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                                            .combinedClickable(
+                                                onClick = {
+                                                    if (selectionMode) {
+                                                        onTogglePlaylistItemSelection(item)
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    onTogglePlaylistItemSelection(item)
+                                                }
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        // Selection tick (long-press
+                                        // to select, tap to toggle
+                                        // while selecting).
+                                        if (selectionMode || selected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (selected) GetGoBlue
+                                                        else Color.Transparent
+                                                    )
+                                                    .border(
+                                                        1.5.dp,
+                                                        if (selected) GetGoBlue
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                        }
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 item.title,
@@ -210,7 +355,7 @@ fun LibraryScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        if (!item.downloaded) {
+                                        if (!item.downloaded && !selectionMode) {
                                             TextButton(
                                                 onClick = { sounds.click(); onDownloadPlaylistItem(item) }
                                             ) {
@@ -286,6 +431,81 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { sounds.click(); renameTarget = null }) { Text(stringResource(R.string.v3_cancel)) }
+            }
+        )
+    }
+
+    // Beta3 (beta4): delete a whole playlist — always confirmed,
+    // with the "list only vs also delete the downloaded files"
+    // choice (nothing is deleted before this dialog).
+    deletePlaylistTarget?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { deletePlaylistTarget = null },
+            title = { Text(stringResource(R.string.v3_delete_playlist_title)) },
+            text = {
+                Column {
+                    Text(
+                        stringResource(
+                            R.string.v3_delete_playlist_text,
+                            playlist.title,
+                            playlist.itemCount
+                        )
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = deletePlaylistFiles,
+                            onCheckedChange = { deletePlaylistFiles = it }
+                        )
+                        Text(stringResource(R.string.v3_delete_files_too), fontSize = 14.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sounds.click()
+                    onDeletePlaylist(playlist.id, deletePlaylistFiles)
+                    deletePlaylistTarget = null
+                }) { Text(stringResource(R.string.v3_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sounds.click(); deletePlaylistTarget = null }) { Text(stringResource(R.string.v3_cancel)) }
+            }
+        )
+    }
+
+    // Beta3 (beta4): delete the selected playlist items — same choice.
+    if (deleteItemsConfirm) {
+        AlertDialog(
+            onDismissRequest = { deleteItemsConfirm = false },
+            title = {
+                Text(
+                    stringResource(
+                        R.string.v3_delete_items_title,
+                        state.selectedPlaylistItems.size
+                    )
+                )
+            },
+            text = {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = deleteItemsFiles,
+                            onCheckedChange = { deleteItemsFiles = it }
+                        )
+                        Text(stringResource(R.string.v3_delete_files_too), fontSize = 14.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sounds.click()
+                    onDeleteSelectedPlaylistItems(deleteItemsFiles)
+                    deleteItemsConfirm = false
+                }) { Text(stringResource(R.string.v3_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sounds.click(); deleteItemsConfirm = false }) { Text(stringResource(R.string.v3_cancel)) }
             }
         )
     }

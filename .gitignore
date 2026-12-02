@@ -5,7 +5,3 @@ build/
 local.properties
 build-v3.log
 .robolectric-deps/
-
-# never commit signing keys
-*.keystore
-*.jks

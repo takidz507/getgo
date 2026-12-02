@@ -56,6 +56,11 @@ import org.robolectric.annotation.GraphicsMode
  * activity layout: dashboard content on top (weight 1f), tab bar
  * at the bottom. The footer assertions are now absence
  * assertions — the dashboard must not show the credit at all.
+ *
+ * Glass build: the bar is a FLOATING pill again — 16dp side
+ * margins, 12dp bottom margin, fully rounded — not pinned to
+ * the edges. The assertions below pin the new geometry: the
+ * pill floats inside the window, all four tabs stay visible.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -83,6 +88,8 @@ class TabBarRegressionTest {
                             onPause = {},
                             onResume = {},
                             onCancel = {},
+                            onRestart = {},
+                            onAccentChange = {},
                             onOpenSettings = {},
                             onCheckUpdate = {},
                             onOpenDownloads = {},
@@ -152,9 +159,11 @@ class TabBarRegressionTest {
         assertTabLabel("Playlists")
     }
 
-    /** Beta5: the tab bar is pinned to the very bottom edge —
-     * its bottom sits at the screen bottom (no footer under it). */
-    private fun assertTabBarPinnedToBottom() {
+    /** Glass build: the tab bar is a FLOATING pill — 16dp side
+     * margins, 12dp bottom margin. Its bounds are the pill
+     * itself (left 16, right 349, bottom 791 on this 365x803
+     * window), NOT the screen edges. */
+    private fun assertTabBarFloating() {
         val node = composeRule.onNodeWithTag("bottom-tab-bar")
         node.assertIsDisplayed()
         val px = node.fetchSemanticsNode().boundsInRoot
@@ -162,9 +171,9 @@ class TabBarRegressionTest {
             val bottom = px.bottom.toDp().value
             val left = px.left.toDp().value
             val right = px.right.toDp().value
-            assertTrue("tab bar bottom $bottom is not at the screen bottom", bottom in 790f..803f)
-            assertTrue("tab bar left $left is not at the screen edge", left <= 1f)
-            assertTrue("tab bar right $right is not at the screen edge", right >= 364f)
+            assertTrue("tab bar bottom $bottom: not floating 12dp above the screen bottom", bottom in 789f..793f)
+            assertTrue("tab bar left $left: no 16dp side margin", left in 14f..18f)
+            assertTrue("tab bar right $right: no 16dp side margin", right in 347f..351f)
         }
     }
 
@@ -200,15 +209,15 @@ class TabBarRegressionTest {
     }
 
     @Test
-    fun tabBarPinnedToBottom_lightPhoneWidth() {
+    fun tabBarFloating_lightPhoneWidth() {
         setContent(dark = false)
-        assertTabBarPinnedToBottom()
+        assertTabBarFloating()
     }
 
     @Test
-    fun tabBarPinnedToBottom_darkPhoneWidth() {
+    fun tabBarFloating_darkPhoneWidth() {
         setContent(dark = true)
-        assertTabBarPinnedToBottom()
+        assertTabBarFloating()
     }
 
     @Test

@@ -12,6 +12,8 @@ interface PlaylistRepository {
     suspend fun setItemSelected(playlistId: String, url: String, selected: Boolean)
     suspend fun nextPendingItems(playlistId: String): List<PlaylistItem>
     suspend fun deletePlaylist(playlistId: String)
+    /** Beta3: delete specific items (single or multi-select). */
+    suspend fun deletePlaylistItems(playlistId: String, urls: List<String>)
 }
 
 data class PlaylistItem(

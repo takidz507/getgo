@@ -1,6 +1,10 @@
 package com.taki.getgo.v3.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,9 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,12 +31,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.taki.getgo.v3.ui.theme.EngravedText
 import com.taki.getgo.v3.ui.theme.GlassCard
 import com.taki.getgo.v3.ui.theme.GlassPill
 import com.taki.getgo.v3.ui.theme.LocalUiSounds
+import com.taki.getgo.v3.ui.theme.Accent
+import com.taki.getgo.v3.ui.theme.palette
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.taki.getgo.R
 import java.text.SimpleDateFormat
@@ -38,13 +52,16 @@ import java.util.Locale
 /**
  * v3 Settings. Locked specs preserved: small engraved developer
  * credit "Taki", GitHub takidz507 shown simply, GPL-3.0, no ads,
- * no account, no tracking. Liquid Glass stays opt-in, default OFF.
+ * no account, no tracking. Dark mode, AMOLED and Liquid Glass
+ * are all ON by default since beta4 (first launch); each toggle
+ * stays user-changeable and its state is saved.
  */
 @Composable
 fun SettingsScreen(
     dark: Boolean,
     amoled: Boolean,
     glass: Boolean,
+    accent: Accent,
     maxConcurrent: Int,
     language: String,
     versionLabel: String,
@@ -58,6 +75,7 @@ fun SettingsScreen(
     onDarkChange: (Boolean) -> Unit,
     onAmoledChange: (Boolean) -> Unit,
     onGlassChange: (Boolean) -> Unit,
+    onAccentChange: (Accent) -> Unit,
     onMaxConcurrentChange: (Int) -> Unit,
     onLanguageChange: (String) -> Unit,
     onBack: () -> Unit,
@@ -190,6 +208,100 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
                 GlassPill(selected = false, onClick = onOpenNotificationSettings) {
                     Text(stringResource(R.string.v3_open_settings), fontSize = 14.sp)
+                }
+            }
+        }
+
+        // Beta3: accent colour — blue (the original), green,
+        // pink, red. Hue swap only: the same glass, gradients,
+        // shadows and animation, only the hue changes; the black
+        // background stays. Saved in getgo_prefs, so it survives
+        // closing and reopening the app. The accent changes
+        // colours; the logo is the real launcher-icon variant
+        // drawable matching the accent (same artwork, real icon
+        // file — never a redrawn shape, never re-tinted).
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(stringResource(R.string.v3_accent), fontSize = 18.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Accent.entries.forEach { option ->
+                        val selected = option == accent
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { onAccentChange(option) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                option.palette().light,
+                                                option.palette().sky,
+                                                option.palette().main,
+                                                option.palette().deep
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) Color.White
+                                        else Color.White.copy(alpha = 0.35f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                stringResource(
+                                    when (option) {
+                                        Accent.BLUE -> R.string.v3_accent_blue
+                                        Accent.GREEN -> R.string.v3_accent_green
+                                        Accent.PINK -> R.string.v3_accent_pink
+                                        Accent.RED -> R.string.v3_accent_red
+                                    }
+                                ),
+                                fontSize = 13.sp,
+                                color = if (selected) MaterialTheme.colorScheme.onBackground
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                // The logo, as a plain display only: the REAL
+                // launcher-icon variant drawable matching the
+                // current accent (painterResource, tint
+                // Unspecified) — the same artwork as the launcher
+                // icon, not a redrawn shape. Not a button — it
+                // does nothing when tapped. (The long-press
+                // gesture that used to open the colour picker
+                // from the logo is gone; the accent changes here,
+                // from the swatches.)
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(accent.iconRes()),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(52.dp)
+                    )
                 }
             }
         }
@@ -342,3 +454,9 @@ private fun SettingRow(
         Switch(checked = checked, onCheckedChange = { sounds.click(); onChange(it) })
     }
 }
+
+/**
+ * (The Beta3 long-press illustration lived here — a drawing of
+ * a finger long-pressing the logo. Removed with the long-press
+ * gesture itself; the accent card now shows the plain logo.)
+ */

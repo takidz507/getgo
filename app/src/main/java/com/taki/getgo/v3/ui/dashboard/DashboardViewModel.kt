@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.taki.getgo.R
 import com.taki.getgo.v3.data.engine.PlaylistFetcher
 import com.taki.getgo.v3.data.engine.PlaylistInfo
+import com.taki.getgo.v3.data.engine.DownloadPhaseStore
 import com.taki.getgo.v3.data.engine.YtDlpUpdater
 import com.taki.getgo.v3.domain.model.Download
 import com.taki.getgo.v3.domain.model.DownloadOptions
@@ -26,6 +27,8 @@ import com.taki.getgo.v3.service.GetGoDownloadService
 import com.taki.getgo.v3.ui.player.PlayerController
 import com.taki.getgo.v3.ui.player.PlayerState
 import com.taki.getgo.v3.ui.settings.SettingsStore
+import com.taki.getgo.v3.ui.theme.Accent
+import com.taki.getgo.v3.ui.theme.AccentIconSwitcher
 import com.taki.getgo.v3.util.LinkParser
 import com.taki.getgo.v3.util.classifyEngineError
 import com.taki.getgo.v3.util.friendlyErrorMessageRes
@@ -37,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -83,6 +87,9 @@ data class DashboardUiState(
     val inPip: Boolean = false,
     val expandedPlaylistId: String? = null,
     val expandedItems: List<com.taki.getgo.v3.domain.repository.PlaylistItem> = emptyList(),
+    // Beta3: the expanded playlist's multi-select (long-press).
+    // Holds the selected items' URLs; empty = no selection mode.
+    val selectedPlaylistItems: Set<String> = emptySet(),
     // Phase 7: yt-dlp engine updater.
     val ytdlpVersion: String = "",
     val ytdlpLastCheck: Long = 0L,
@@ -104,7 +111,9 @@ data class DashboardUiState(
     // Beta6.1: site thumbnails by download URL (from the metadata
     // cache, filled when a link's formats are fetched). The
     // in-progress cards show the cover while downloading.
-    val thumbnails: Map<String, String> = emptyMap()
+    val thumbnails: Map<String, String> = emptyMap(),
+    // Beta3 (beta4): the saved accent (blue by default).
+    val accent: Accent = Accent.BLUE
 ) {
     val qualityOptions: List<String>
         get() = if (audioOnly) {
@@ -171,6 +180,7 @@ class DashboardViewModel @Inject constructor(
     private val playlistFetcher: PlaylistFetcher,
     private val ytdlpUpdater: YtDlpUpdater,
     private val settings: SettingsStore,
+    private val phaseStore: DownloadPhaseStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -205,6 +215,14 @@ class DashboardViewModel @Inject constructor(
      */
     private var fetchGeneration = 0
 
+    // Beta3: the latest live phases, so the downloads collector
+    // can re-apply them after every Room update.
+    private var latestPhases: Map<String, String> = emptyMap()
+
+    /** Merge the live phases into the Room rows (phase is in-memory only). */
+    private fun withPhases(list: List<Download>, phases: Map<String, String>): List<Download> =
+        list.map { download -> download.copy(phase = phases[download.url]) }
+
     override fun onCleared() {
         playerController.release()
         super.onCleared()
@@ -216,7 +234,20 @@ class DashboardViewModel @Inject constructor(
         // and the state stays consistent either way.
         viewModelScope.launch {
             downloadRepository.observeDownloads().collect { list ->
-                _state.update { it.copy(downloads = list) }
+                _state.update { it.copy(downloads = withPhases(list, latestPhases)) }
+            }
+        }
+        // Beta3: the live extraction phases (transient, in-memory).
+        viewModelScope.launch {
+            phaseStore.phases.collect { phases ->
+                latestPhases = phases
+                _state.update { it.copy(downloads = withPhases(it.downloads, phases)) }
+            }
+        }
+        // Beta3: the saved accent.
+        viewModelScope.launch {
+            settings.accent.collect { accent ->
+                _state.update { it.copy(accent = accent) }
             }
         }
         viewModelScope.launch {
@@ -827,6 +858,23 @@ class DashboardViewModel @Inject constructor(
     fun setAmoled(value: Boolean) = settings.setAmoled(value)
     fun setGlass(value: Boolean) = settings.setGlass(value)
 
+    /**
+     * Beta3: change the accent. The colour is saved first (so a
+     * restart opens in the new colour), then the launcher icon
+     * follows it (AccentIconSwitcher enables the matching
+     * activity-alias). The in-app logo is one flat disc whose
+     * colour follows the accent — the logo itself never swaps.
+     */
+    fun setAccent(value: Accent) {
+        settings.setAccent(value)
+        AccentIconSwitcher.apply(context, value)
+    }
+
+    /** Beta3: restart a job from zero (delete the partial, start at 0%). Behind a confirmation dialog in the UI. */
+    fun restartDownload(url: String) {
+        GetGoDownloadService.restart(context, url)
+    }
+
     // ---- Phase 4: player, playlists, rename ----
 
     fun playItem(item: LibraryItem) {
@@ -854,7 +902,7 @@ class DashboardViewModel @Inject constructor(
 
     fun downloadPlaylistItem(item: PlaylistItem) {
         viewModelScope.launch {
-            when (enqueueDownload(item.url, false, "Best")) {
+            when (enqueueDownload(item.url, false, "Best", playlistId = item.playlistId)) {
                 is EnqueueDownloadUseCase.Result.Enqueued -> {
                     _state.update { it.copy(statusMessage = context.getString(R.string.v3_msg_queued)) }
                     GetGoDownloadService.startQueue(context)
@@ -876,7 +924,7 @@ class DashboardViewModel @Inject constructor(
             }
             var queued = 0
             pending.forEach { item ->
-                if (enqueueDownload(item.url, false, "Best")
+                if (enqueueDownload(item.url, false, "Best", playlistId = playlistId)
                     is EnqueueDownloadUseCase.Result.Enqueued
                 ) {
                     queued++
@@ -884,6 +932,111 @@ class DashboardViewModel @Inject constructor(
             }
             _state.update { it.copy(statusMessage = context.getString(R.string.v3_msg_items_queued, queued)) }
             if (queued > 0) GetGoDownloadService.startQueue(context)
+        }
+    }
+
+    // ---- Beta3: playlist multi-select, delete, download selected ----
+
+    /** Long-press on an item toggles it in the selection; a tap in selection mode does the same. */
+    fun togglePlaylistItemSelection(item: PlaylistItem) {
+        _state.update { state ->
+            val selected = state.selectedPlaylistItems
+            state.copy(
+                selectedPlaylistItems = if (selected.contains(item.url)) {
+                    selected - item.url
+                } else {
+                    selected + item.url
+                }
+            )
+        }
+    }
+
+    fun clearPlaylistSelection() {
+        _state.update { it.copy(selectedPlaylistItems = emptySet()) }
+    }
+
+    /** Download only the selected items (the multi-select companion to "Download all pending"). */
+    fun downloadSelectedPlaylistItems() {
+        val playlistId = _state.value.expandedPlaylistId ?: return
+        val selected = _state.value.selectedPlaylistItems
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            val pending = playlistRepository.nextPendingItems(playlistId)
+                .filter { selected.contains(it.url) }
+            var queued = 0
+            pending.forEach { item ->
+                if (enqueueDownload(item.url, false, "Best", playlistId = playlistId)
+                    is EnqueueDownloadUseCase.Result.Enqueued
+                ) {
+                    queued++
+                }
+            }
+            _state.update {
+                it.copy(
+                    selectedPlaylistItems = emptySet(),
+                    statusMessage = context.getString(R.string.v3_msg_items_queued, queued)
+                )
+            }
+            if (queued > 0) GetGoDownloadService.startQueue(context)
+        }
+    }
+
+    /**
+     * Delete the selected playlist items. [deleteFiles] is the
+     * confirmation dialog's answer: true also deletes the
+     * downloaded file from the phone, false removes the items
+     * from the list only.
+     */
+    fun deleteSelectedPlaylistItems(deleteFiles: Boolean) {
+        val playlistId = _state.value.expandedPlaylistId ?: return
+        val urls = _state.value.selectedPlaylistItems.toList()
+        if (urls.isEmpty()) return
+        viewModelScope.launch {
+            if (deleteFiles) deleteDownloadedFiles(urls)
+            playlistRepository.deletePlaylistItems(playlistId, urls)
+            _state.update {
+                it.copy(
+                    selectedPlaylistItems = emptySet(),
+                    statusMessage = context.getString(R.string.v3_msg_items_deleted, urls.size)
+                )
+            }
+            refreshLibrary()
+        }
+    }
+
+    /**
+     * Delete a whole playlist. [deleteFiles] is the confirmation
+     * dialog's answer: true also deletes every downloaded file
+     * of the playlist from the phone.
+     */
+    fun deletePlaylist(playlistId: String, deleteFiles: Boolean) {
+        viewModelScope.launch {
+            val items = playlistRepository.observeItems(playlistId).first()
+            if (deleteFiles) {
+                deleteDownloadedFiles(items.filter { it.downloaded }.map { it.url })
+            }
+            playlistRepository.deletePlaylist(playlistId)
+            _state.update {
+                it.copy(
+                    expandedPlaylistId = null,
+                    expandedItems = emptyList(),
+                    selectedPlaylistItems = emptySet(),
+                    statusMessage = context.getString(R.string.v3_msg_playlist_deleted)
+                )
+            }
+            refreshLibrary()
+        }
+    }
+
+    /** Delete the saved files of the given video URLs (download rows + MediaStore files). */
+    private suspend fun deleteDownloadedFiles(urls: List<String>) {
+        urls.forEach { url ->
+            val row = downloadRepository.getByUrl(url) ?: return@forEach
+            val fileUri = row.fileUri ?: return@forEach
+            runCatching {
+                context.contentResolver.delete(Uri.parse(fileUri), null, null)
+            }
+            downloadRepository.deleteByFileUri(fileUri)
         }
     }
 

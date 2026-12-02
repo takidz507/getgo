@@ -8,21 +8,27 @@ plugins {
 
 android {
     namespace 'com.taki.getgo'
-    compileSdk 35
-    // Pinned: 35.0.0 is installed in this SDK; AGP's default
-    // (34.0.0) is not, and the sdkmanager cannot fetch it here.
-    buildToolsVersion '35.0.0'
+    compileSdk 36
+    // Pinned: 36.0.0 is installed in this SDK (as is the
+    // android-36 platform). AGP's default (34.0.0) is not, and
+    // the sdkmanager cannot fetch it here.
+    buildToolsVersion '36.0.0'
 
     defaultConfig {
         applicationId 'com.taki.getgo'
         minSdk 26
-        targetSdk 35
-        // v1.0: Taqi's call — this is the FIRST public version
-        // (nobody else is in the project yet), so the beta
-        // numbering is dropped. versionName "1.0", versionCode 35
-        // (same code as the 6.2 beta, so it installs over 6.1).
-        versionCode 35
-        versionName '1.0'
+        targetSdk 36
+        // v3.0.0-beta4: rebuilt from the stable v1.0 code
+        // (beta3 features rebased onto 463feff). Same app, same
+        // package — installs over v1.0/v2.5.0 (versionCode 35)
+        // with the same persistent key.
+        // Glass build: versionCode 40 — floating glass pill tab
+        // bar + morphing glass lens + accent press glow; lens
+        // morph round (conforming to the bar ends, zoom +
+        // stretch in flight); lens size now CONSISTENT on
+        // every tab (~88x72 dp, the edge size).
+        versionCode 40
+        versionName '3.0.0-beta4'
         // v2.3.4 per-ABI builds: ONE codebase, five artifacts.
         // By default (no -PtargetAbi) all four ABIs shipped by
         // youtubedl-android are packaged = the universal APK.
@@ -41,17 +47,12 @@ android {
         }
     }
 
-    // Beta6.1: ONE persistent debug keystore for all betas
-    // (beta-debug.keystore, committed to the repo — it is a DEBUG
-    // key, not a release key). Before 6.1 every CI run generated a
-    // fresh debug key, so no beta installed over the previous one.
-    // From 6.1 on the fingerprint must stay identical across
-    // betas; a changed fingerprint is a defect, not a normal
-    // install step. Fingerprint SHA-256:
-    // 253f02d005384ad6214854740536219eabc06082a01402c98d71a6d9b2e84f02
-    // (beta6's ephemeral key was 53cf13c6bf68173191bd52257eff3e6a7
-    // 0e00ab03b1204fdf60e911d7c11348c — 6.1 will NOT install over
-    // beta6; uninstall beta6 first, one last time.)
+    // Public build: NO signing config here (the v1.0/v2.5.0 sanitised
+    // build has none either). Release APKs are signed separately with
+    // the saved GetGo key (fingerprint SHA-256:
+    // 253f02d005384ad6214854740536219eabc06082a01402c98d71a6d9b2e84f02).
+    // The beta keystore + its password live only in the private beta
+    // repo and must never be committed here.
     buildTypes {
         debug {
         }
@@ -146,6 +147,7 @@ dependencies {
     // (Robolectric, JVM — no emulator in this environment).
     testImplementation libs.junit
     testImplementation libs.robolectric
+    testImplementation libs.kotlinx.coroutines.test
     testImplementation libs.androidx.compose.ui.test.junit4
     debugImplementation libs.androidx.compose.ui.test.manifest
 }

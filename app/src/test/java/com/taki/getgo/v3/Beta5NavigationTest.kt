@@ -17,6 +17,7 @@ import com.taki.getgo.v3.ui.dashboard.LibraryScreen
 import com.taki.getgo.v3.ui.dashboard.LibraryTab
 import com.taki.getgo.v3.ui.dashboard.slideDirection
 import com.taki.getgo.v3.ui.settings.SettingsScreen
+import com.taki.getgo.v3.ui.theme.Accent
 import com.taki.getgo.v3.ui.theme.GetGoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -143,6 +144,7 @@ class Beta5NavigationTest {
                         dark = true,
                         amoled = false,
                         glass = false,
+                        accent = Accent.BLUE,
                         maxConcurrent = 3,
                         language = "system",
                         versionLabel = "GetGo v3.0.0-beta5",
@@ -155,6 +157,7 @@ class Beta5NavigationTest {
                         onDarkChange = {},
                         onAmoledChange = {},
                         onGlassChange = {},
+                        onAccentChange = {},
                         onMaxConcurrentChange = {},
                         onLanguageChange = {},
                         onBack = {}

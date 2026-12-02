@@ -90,6 +90,8 @@ class DashboardButtonsTest {
                         onPause = {},
                         onResume = {},
                         onCancel = {},
+                        onRestart = {},
+                        onAccentChange = {},
                         onOpenSettings = {},
                         onCheckUpdate = {},
                         onOpenDownloads = onOpenDownloads,

@@ -28,7 +28,14 @@ data class Download(
     val errorMessage: String?,
     val retryCount: Int,
     val createdAt: Long,
-    val completedAt: Long?
+    val completedAt: Long?,
+    // Beta3: the live extraction phase ("Getting playlist
+    // info…", "Extracting video 3 of 55"). Transient, in-memory
+    // only — never stored in Room, never written by the
+    // repository; the dashboard ViewModel merges it in from
+    // DownloadPhaseStore. Shown only while progress is 0 and no
+    // bytes have arrived yet.
+    val phase: String? = null
 ) {
     /** 0..1 fraction, or null when the total size is unknown. */
     val fraction: Float?
