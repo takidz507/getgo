@@ -14,8 +14,6 @@ Five files, same version, same code — pick yours:
 
 In the app, ⋮ → update check shows a dot when a new version is out.
 
-![GetGo home screen (dark mode)](screenshots/home-dark.jpg)
-
 ## v3.0 — screenshots
 
 ![GetGo v3.0 home — blue](screenshots/getgo-v3-dashboard-blue.png)
