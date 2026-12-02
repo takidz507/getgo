@@ -14,21 +14,30 @@ android {
     // the sdkmanager cannot fetch it here.
     buildToolsVersion '36.0.0'
 
+    // 2026-12-02: lint-gradle is unresolvable in Gradle in this
+    // environment (its .pom fetch fails in Gradle though curl gets
+    // it fine), so lintVital* blocks every release build. The Kotlin
+    // compile + unit tests are the real gate; lint runs on demand
+    // only (./gradlew lintDebug). Same fix as Glass Music v1.3.23.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     defaultConfig {
         applicationId 'com.taki.getgo'
         minSdk 26
         targetSdk 36
-        // v3.0.0-beta4: rebuilt from the stable v1.0 code
+        // v3.0.0: stable — rebuilt from the stable v1.0 code
         // (beta3 features rebased onto 463feff). Same app, same
         // package — installs over v1.0/v2.5.0 (versionCode 35)
         // with the same persistent key.
-        // Glass build: versionCode 40 — floating glass pill tab
+        // Glass build: versionCode 41 — floating glass pill tab
         // bar + morphing glass lens + accent press glow; lens
         // morph round (conforming to the bar ends, zoom +
         // stretch in flight); lens size now CONSISTENT on
         // every tab (~88x72 dp, the edge size).
-        versionCode 40
-        versionName '3.0.0-beta4'
+        versionCode 41
+        versionName '3.0.0'
         // v2.3.4 per-ABI builds: ONE codebase, five artifacts.
         // By default (no -PtargetAbi) all four ABIs shipped by
         // youtubedl-android are packaged = the universal APK.

@@ -45,15 +45,15 @@ class Beta61Test {
     @get:Rule
     val composeRule = createComposeRule()
 
-    // Beta4: rebuilt from the stable v1.0 code — this IS version 3.0.0-beta4.
+    // v3.0.0 stable: rebuilt from the stable v1.0 code — this IS version 3.0.0.
     @Test
-    fun versionName_isBeta4() {
-        assertEquals("3.0.0-beta4", BuildConfig.VERSION_NAME)
+    fun versionName_isV3() {
+        assertEquals("3.0.0", BuildConfig.VERSION_NAME)
     }
 
     @Test
-    fun versionCode_is40() {
-        assertEquals(40, BuildConfig.VERSION_CODE)
+    fun versionCode_is41() {
+        assertEquals(41, BuildConfig.VERSION_CODE)
     }
 
     @Test

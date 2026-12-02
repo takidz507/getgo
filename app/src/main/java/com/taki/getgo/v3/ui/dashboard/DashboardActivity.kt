@@ -230,7 +230,7 @@ class DashboardActivity : ComponentActivity() {
                                 accent = state.accent,
                                 maxConcurrent = state.maxConcurrent,
                                 language = state.language,
-                                versionLabel = "GetGo v3.0.0-beta4 — site downloads via yt-dlp, updated nightly",
+                                versionLabel = "GetGo v3.0 — site downloads via yt-dlp, updated nightly",
                                 ytdlpVersion = state.ytdlpVersion,
                                 ytdlpLastCheck = state.ytdlpLastCheck,
                                 ytdlpAutoUpdate = state.ytdlpAutoUpdate,
