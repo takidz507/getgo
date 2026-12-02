@@ -8,9 +8,9 @@ By Taki — GitHub: takidz507 — https://github.com/takidz507/getgo
 
 Get the APK from [Releases](https://github.com/takidz507/getgo/releases/latest).
 Five files, same version, same code — pick yours:
-- **Universal** (194 MB) — if you don't know your phone's chip, take this one.
-- **arm64-v8a** (55 MB) — modern phones, including OnePlus Ace 3.
-- armeabi-v7a (48 MB), x86 (53 MB), x86_64 (58 MB) — older phones / emulators.
+- **Universal** (204 MB) — if you don't know your phone's chip, take this one.
+- **arm64-v8a** (65.7 MB) — modern phones, including OnePlus Ace 3.
+- armeabi-v7a (59 MB), x86 (64 MB), x86_64 (69 MB) — older phones / emulators.
 
 In the app, ⋮ → update check shows a dot when a new version is out.
 
