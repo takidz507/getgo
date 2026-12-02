@@ -4,7 +4,7 @@ A simple, easy, fun, open-source Android downloader.
 Paste a link, tap one big button, done. No account, no ads, no tracking.
 By Taki — GitHub: takidz507 — https://github.com/takidz507/getgo
 
-## Download (latest: v2.4.0)
+## Download (latest: v3.0.0)
 
 Get the APK from [Releases](https://github.com/takidz507/getgo/releases/latest).
 Five files, same version, same code — pick yours:
@@ -15,6 +15,13 @@ Five files, same version, same code — pick yours:
 In the app, ⋮ → update check shows a dot when a new version is out.
 
 ![GetGo home screen (dark mode)](screenshots/home-dark.jpg)
+
+## v3.0 — screenshots
+
+![GetGo v3.0 home — blue](screenshots/getgo-v3-dashboard-blue.png)
+![GetGo v3.0 settings and app colour](screenshots/getgo-v3-settings.png)
+![GetGo v3.0 Live Activity download card](screenshots/getgo-v3-liveactivity.png)
+![GetGo v3.0 home — green](screenshots/getgo-v3-dashboard-green.png)
 
 ## Proven on a real phone
 
